@@ -3,8 +3,12 @@
 Default mode is a dry-run (metadata only, no row data). To actually download,
 pass --download. This protects against accidental full-corpus pulls.
 
+On Windows PowerShell, set UTF-8 mode before running (datasets needs it):
+    $env:PYTHONUTF8='1'
+
 Usage:
     # Dry-run: show metadata/splits/sizes for the eval subsets
+    $env:PYTHONUTF8='1'
     .\\.venv\\Scripts\\python.exe scripts\\download_data.py --subset eval
 
     # Actual download of a small subset

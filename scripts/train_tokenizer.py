@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -50,10 +51,20 @@ def _iter_texts(args: argparse.Namespace):
         files = sorted(corpus.glob("*.txt"))[: args.max_docs]
 
     for path in files:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line:
-                yield line
+        if path.suffix == ".jsonl":
+            for line in path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                obj = json.loads(line)
+                text = obj.get(args.field)
+                if text and text.strip():
+                    yield text.strip()
+        else:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line:
+                    yield line
 
 
 def main() -> None:
@@ -61,7 +72,8 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--corpus", type=str, help="path to a .txt file or directory of .txt files")
+    parser.add_argument("--corpus", type=str, help="path to a .txt/.jsonl file or directory of .txt files")
+    parser.add_argument("--field", type=str, default="text", help="JSON field name when --corpus is .jsonl")
     parser.add_argument("--synthetic", action="store_true", help="use a built-in sample instead of --corpus")
     parser.add_argument("--candidate", choices=["byte_level"], default="byte_level")
     parser.add_argument("--vocab-size", type=int, default=32000)

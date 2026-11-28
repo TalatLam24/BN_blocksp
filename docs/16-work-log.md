@@ -232,3 +232,16 @@
 - **Broke / uncertain:** MinHash near-dedup is O(n²) in this scaffold and tuned on tiny samples; real use needs a vectorized/bucketed pass and a measured threshold audit. Split ratios on a tiny sample can produce an empty test split; fine for scaffold, must be checked with absolute token counts on real data.
 - **Decision needed:** before real dedup/split, record MinHash params and validate split counts.
 - **Next:** tokenizer pilot on a small real Bangla sample (using the already-working downloader), then pack/manifests (WP7).
+
+## 2026-11-28 — Real tokenizer pilot on IndicCorp sample
+
+- **Milestone:** M2 (corpus/tokenizer), WP6 real pilot.
+- **Done:**
+  - Downloaded a 5,000-row IndicCorpV2 `ben_Beng` sample to `data/raw/indiccorp_ben_beng/data.jsonl` (single `text` field).
+  - Extended `scripts/train_tokenizer.py` to read `.jsonl` corpora (`--corpus ...data.jsonl --field text`).
+  - Trained ByteLevel BPE (32k vocab) on ~2,500 non-empty documents (empty `text` rows filtered).
+  - **Hit a Windows UTF-8 issue:** `datasets` failed with `UnicodeDecodeError` under cp1252. Fix: run with `$env:PYTHONUTF8='1'` before the downloader. Documented in work log.
+- **Evidence:** real pilot `roundtrip_score=1.0000`, fertility `tokens_per_char=0.700`, `tokens_per_word=4.537`, `tokens_per_sentence=54.135` on the 2,500-doc sample; full `pytest` still 38 passed.
+- **Broke / uncertain:** fertility is high (4.5 tokens/word) because the sample is tiny and ByteLevel BPE had little data to learn merges; the real corpus + full 32k training will lower it. This is a pilot number, not final.
+- **Decision needed:** before freeze, run pilot on a much larger sample (or full `ben_Beng`) and compare candidate(s); candidate B still deferred.
+- **Next:** WP7 pack/manifests after tokenizer freeze, or first run a larger IndicCorp tokenizer sample.
