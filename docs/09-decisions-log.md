@@ -93,6 +93,10 @@ This file is the **source of truth for decision status**. If any other document 
 | D-48 | Contamination guards between benchmark haystack/needles and training/test documents | WORKING | 2026-11-21 | Assistant proposal |
 | D-49 | RULER-Bn grid: 2K–64K; own twins 2K–16K; open models fill 32K–64K | WORKING | 2026-11-21 | Assistant proposal |
 | D-50 | Efficiency claims must be wall-clock, not FLOPs-only | WORKING | 2026-11-21 | Literature (FlashAttention/NSA/MoBA) |
+| D-51 | Proposal accepted by advisor; implementation may proceed | LOCKED | 2026-11-28 | Student statement |
+| D-52 | Home PC environment: Python 3.12.3 venv, torch 2.6.0+cu124, CUDA verified on GTX 1660 | LOCKED (verified) | 2026-11-28 | Student instruction + live check |
+| D-53 | requirements.txt frozen to exact versions (pip freeze) | LOCKED (process) | 2026-11-28 | Assistant action |
+| D-54 | First implementation target: M1 environment (home) + M3 correctness-tested dense/block-sparse core before any training | WORKING | 2026-11-28 | Assistant plan, accepted |
 
 ---
 
@@ -711,6 +715,53 @@ This file is the **source of truth for decision status**. If any other document 
 - **Why:** Sparse attention can reduce FLOPs without reducing wall-clock if memory access is scattered. FlashAttention's central lesson is that IO/memory traffic dominates. MoBA/NSA both report kernel timings.
 - **Alternatives considered:** FLOPs-only analysis; theoretical complexity only. Rejected as insufficient for an efficiency thesis.
 - **Consequences:** M8 must include a real timing harness. The GTX 1660 and RTX 3060 may behave differently; report both where possible. Aligned blocks may add padding/overhead; report it honestly.
+- **Supersedes:** —
+- **Superseded by:** —
+
+### D-51 — Proposal accepted by advisor
+
+- **Status:** LOCKED.
+- **Date:** 2026-11-28.
+- **Source:** Student statement: "The proposal is already accepted by my advisor."
+- **Decision:** The proposal is approved; implementation may proceed. The exact feedback/wording from the advisor is not yet recorded and should still be captured when available.
+- **Why:** This resolves open question Q-01 (advisor sign-off), the P0 gate on M6.
+- **Alternatives considered:** — (not applicable).
+- **Consequences:** M0 is effectively closed for the advisor-review item. Remaining M0 items (VĀCASPATI access, bnContextQA email, novelty search) are still open and must be completed. The six-run plan can proceed once M1–M3 pass their gates.
+- **Supersedes:** D-00 (no supervisor instruction recorded) — partially; now a supervisor acceptance exists.
+- **Superseded by:** —
+
+### D-52 — Home PC environment established
+
+- **Status:** LOCKED (verified).
+- **Date:** 2026-11-28.
+- **Source:** Student instruction + live check.
+- **Decision:** Home PC uses a Python 3.12.3 venv with torch 2.6.0+cu124. CUDA is verified working on the GTX 1660 (6 GB).
+- **Why:** Python 3.15.2 (system default) has no PyTorch wheels. 3.12.3 was already installed and is the supported path.
+- **Alternatives considered:** Python 3.11 (also present); 3.12 chosen for recency + wheel support.
+- **Consequences:** The GTX 1660 has no Tensor Cores and no BF16 support; use FP16/FP32 on home, BF16 on lab. CUDA 12.4 runtime is required on the lab PC to match the torch wheel.
+- **Supersedes:** —
+- **Superseded by:** —
+
+### D-53 — requirements.txt frozen
+
+- **Status:** LOCKED (process).
+- **Date:** 2026-11-28.
+- **Source:** Assistant action.
+- **Decision:** `requirements.txt` now contains exact pinned versions via `pip freeze`, including `torch==2.6.0+cu124`.
+- **Why:** Reproducibility between home and lab PCs.
+- **Consequences:** The lab PC must install torch from the CUDA index (`--index-url https://download.pytorch.org/whl/cu124`), not plain PyPI, because `+cu124` is not on PyPI. This is documented in the README.
+- **Supersedes:** The earlier placeholder requirements.txt.
+- **Superseded by:** —
+
+### D-54 — First implementation target
+
+- **Status:** WORKING.
+- **Date:** 2026-11-28.
+- **Source:** Assistant plan, accepted by the student.
+- **Decision:** Implement the M3 core first — dense transformer, MoBA-style block-sparse layer, ruler/aligned block formers, and correctness tests T1–T5, T8, T9 — before any data work or training. Home PC (CPU for logic tests, GTX 1660 for smoke tests) is the target; lab PC joins for M1 calibration.
+- **Why:** Correctness is the gate that protects every later result. It needs no dataset and no lab access, so it can start immediately.
+- **Alternatives considered:** Start with M2 data/tokenizer; start with M1 calibration only. Both are deferred or run in parallel, not first.
+- **Consequences:** Architecture slots are still OPEN, so the transformer must be parameterized (config-driven), not hard-coded, until D-55+ fills the config.
 - **Supersedes:** —
 - **Superseded by:** —
 

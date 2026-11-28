@@ -30,8 +30,8 @@
 
 | Milestone | Status | One-line state |
 |---|---|---|
-| M0 — Proposal, access, novelty, decisions | **IN PROGRESS** | Documentation complete; advisor review, dataset access, novelty search pending |
-| M1 — Environment and calibration | NOT STARTED | No GPU measurements; no environment lockfile |
+| M0 — Proposal, access, novelty, decisions | **IN PROGRESS** | Advisor accepted (D-51); dataset access + novelty search still pending |
+| M1 — Environment and calibration | **IN PROGRESS** | Home env set (torch cu124, CUDA verified); lab calibration pending |
 | M2 — Corpus and tokenizer | NOT STARTED | No data downloaded; no tokenizer trained |
 | M3 — Implementation and correctness | NOT STARTED | No code; no tests |
 | M4 — Q3 forensics (early result) | NOT STARTED | No attention extraction |

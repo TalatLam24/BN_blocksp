@@ -28,13 +28,16 @@ Start with `docs/00-overview.md`, then `docs/09-decisions-log.md` and `docs/10-o
 
 ## Environment setup
 
+Python **3.12** is required (3.15 has no PyTorch wheels). The environment is already set up on the home PC; recreate it on the lab PC with:
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+pip install torch --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
 ```
 
-CUDA/PyTorch must be installed per-GPU (see `docs/14-compute-and-hardware.md`). The `requirements.txt` pins the rest.
+`torch` must come from the CUDA index (`+cu124` is not on PyPI); everything else installs from `requirements.txt`. See `docs/14-compute-and-hardware.md` for GPU-specific notes (GTX 1660 = FP16/FP32, no BF16; RTX 3060 = BF16).
 
 ## Downloading data
 
