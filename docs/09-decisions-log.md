@@ -64,11 +64,12 @@ This file is the **source of truth for decision status**. If any other document 
 | D-19 | Optional stretch: 300–500M params, 6–12B tokens | PROVISIONAL | 2026-11-21 | Assistant suggestion |
 | D-20 | Hardware split: home GTX 1660 for preprocessing/toy; lab RTX 3060 for main training | LOCKED (constraints) / WORKING (split) | 2026-11-21 | Student constraints + assistant plan |
 | D-21 | Checkpoint every 1k–5k steps; resume daily on lab PC | WORKING | 2026-11-21 | Assistant plan |
-| D-22 | Primary corpus: IndicCorp v2 `ben_Beng` | LOCKED (student intent) | 2026-11-07 | Student |
-| D-23 | Long-document complement: VĀCASPATI | WORKING | 2026-11-21 | Assistant proposal |
-| D-24 | English control: SlimPajama sample or C4-en fallback | OPEN | 2026-11-21 | Assistant proposal, unverified |
+| D-22 | Primary corpus: IndicCorp v2 `ben_Beng` | LOCKED (final dataset set) | 2026-11-07 | Student |
+| D-23 | Long-document complement: VĀCASPATI | LOCKED (final dataset set; access granted) | 2026-11-21 | Assistant proposal + student access |
+| D-24 | English control: C4 `en` matched subsample (SlimPajama dropped) | LOCKED (final dataset set) | 2026-11-28 | Student approved replacement |
 | D-25 | Avoid OSCAR/mC4 for controlled training | WORKING | 2026-11-21 | Assistant proposal |
-| D-26 | bnContextQA used for evaluation anchoring only | WORKING | 2026-11-21 | Assistant proposal |
+| D-26 | bnContextQA cite-only anchor; do not reuse data | LOCKED (final dataset set) | 2026-11-28 | Student approved |
+| D-35 | Short-context suite: boolq_bn, commonsenseqa-bn, piqa-bn only | LOCKED (final dataset set) | 2026-11-28 | Student approved |
 | D-27 | Preprocessing: NFC, Bangla sentence segmentation, MinHash dedup, document-based splits | WORKING | 2026-11-21 | Assistant proposal |
 | D-28 | Train a Bengali-optimized BPE, ~32K vocab, grapheme initialization | WORKING | 2026-11-21 | Assistant proposal |
 | D-29 | Fertility audits: tokens/word, tokens/char, tokens/sentence per split | WORKING | 2026-11-21 | Assistant proposal |
@@ -98,6 +99,8 @@ This file is the **source of truth for decision status**. If any other document 
 | D-53 | requirements.txt frozen to exact versions (pip freeze) | LOCKED (process) | 2026-11-28 | Assistant action |
 | D-54 | First implementation target: M1 environment (home) + M3 correctness-tested dense/block-sparse core before any training | WORKING | 2026-11-28 | Assistant plan, accepted |
 | D-55 | Model architecture decided: Llama-style decoder; 30M=512/8/6/1024, 125M=768/12/14/2048; tied emb, SwiGLU, RMSNorm, RoPE, MHA | LOCKED (architecture) | 2026-11-28 | Student delegated to assistant; computed exactly |
+| D-56 | Final dataset set: IndicCorp ben_Beng + VĀCASPATI + C4-en subsample + 3 hishab eval sets + Wikipedia subsets; drop SlimPajama, openbookqa-bn, Banglapedia; bnContextQA cite-only | LOCKED (final) | 2026-11-28 | Student approved |
+| D-57 | VĀCASPATI access granted; evidence (acceptance date, account, terms, revision) still to be recorded | LOCKED (access) / evidence pending | 2026-11-28 | Student statement |
 
 ---
 
@@ -783,6 +786,32 @@ This file is the **source of truth for decision status**. If any other document 
   - The `V=32,000` value is still coupled to the tokenizer decision (Q-33); if the trained tokenizer's vocab differs, the embedding count and therefore the exact total shift. The config hash captures this.
   - The 125M config must still pass the 8K memory test on the RTX 3060 (Q-51).
 - **Supersedes:** Q-32 open status (architecture now decided); the illustrative arithmetic in `06-models-and-hyperparameters.md` §6.
+- **Superseded by:** —
+
+### D-56 — Final dataset set
+
+- **Status:** LOCKED (final). Student approved 2026-11-28.
+- **Date:** 2026-11-28.
+- **Source:** Student approval of the assistant's final dataset decision table.
+- **Decision:**
+  - **Keep:** IndicCorp v2 `ben_Beng` (primary Bangla pretraining, CC0), VĀCASPATI (long-document complement, MIT, gated access granted), C4 `en` matched subsample (English control, ODC-BY), `hishab/boolq_bn` + `hishab/commonsenseqa-bn` + `hishab/piqa-bn` (short-context eval, MIT), Bangla Wikipedia + English Wikipedia subsets (RULER-Bn haystack / Q3, CC BY-SA + GFDL).
+  - **Drop:** SlimPajama-627B (license unclear, source inaccessible), `hishab/openbookqa-bn` (license unknown), Banglapedia (no clear reusable license).
+  - **bnContextQA:** cite-only anchor; do not download/copy/reuse/redistribute its data without written permission.
+- **Why:** A final, defensible, license-clear dataset set. Every kept item has a clear license/terms and a specific role; every risky item is excluded or cite-only.
+- **Alternatives considered:** SlimPajama (rejected — license not clear), openbookqa-bn (rejected — license unknown), Banglapedia (rejected — no license), bnContextQA as eval data (rejected — no license).
+- **Consequences:** The dataset selection is now frozen. Remaining work is evidence bookkeeping (exact HF revisions, dump dates, subsample rule, checksums), not reopening the selection. Full C4 `en` and full multilingual IndicCorp are explicitly forbidden.
+- **Supersedes:** D-24 (SlimPajama-or-C4 open) — now resolved to C4; D-26 (bnContextQA working) — now cite-only locked; D-35 (full hishab suite) — now 3 of 4 sets only.
+- **Superseded by:** —
+
+### D-57 — VĀCASPATI access granted
+
+- **Status:** LOCKED (access) / evidence pending.
+- **Date:** 2026-11-28.
+- **Source:** Student statement: logged in to Hugging Face and granted access.
+- **Decision:** VĀCASPATI access is granted and the dataset is usable for the project.
+- **Why:** Removes the P0 access blocker (Q-12).
+- **Consequences:** Still must record the acceptance date, HF account, terms shown, and exact revision/commit at download time. The `.env` HF token on the lab PC is required to download gated data; never commit it.
+- **Supersedes:** Q-12 open status (access pending).
 - **Superseded by:** —
 
 ---

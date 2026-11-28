@@ -50,3 +50,17 @@
 - **Broke / uncertain:** the `V=32,000` value is still coupled to the tokenizer (Q-33); a different trained vocab shifts the embedding count and thus the total.
 - **Decision needed:** none right now.
 - **Next:** implement `src/model/transformer.py`, `block_sparse.py`, `blocks.py`, then tests T1/T2/T8/T9.
+
+## 2026-11-28 — Final dataset set approved (D-56, D-57)
+
+- **Milestone:** M0 (dataset access) → M2 (prep).
+- **Done:**
+  - Student approved the final dataset set.
+  - Recorded: IndicCorp `ben_Beng` (keep), VĀCASPATI (keep, access granted), C4 `en` subsample (keep, replaces SlimPajama), boolq_bn + commonsenseqa-bn + piqa-bn (keep), Bangla/English Wikipedia subsets (keep).
+  - Recorded drops: SlimPajama, openbookqa-bn, Banglapedia.
+  - Recorded bnContextQA as cite-only (no data reuse).
+  - Updated `05-datasets.md`, `09-decisions-log.md` (D-56, D-57 + statuses), `10-open-questions.md` (Q-12, Q-13, Q-14, Q-43), `data/manifest.md`.
+- **Evidence:** student approval message; D-56/D-57 in decision log.
+- **Broke / uncertain:** VĀCASPATI acceptance date/account/terms/revision still to be recorded at download time.
+- **Decision needed:** none (dataset selection is frozen).
+- **Next:** create `docs/17-lab-runbook.md` + run registry/error templates, then M3 code.

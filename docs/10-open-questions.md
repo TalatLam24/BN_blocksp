@@ -269,48 +269,42 @@ These are working assumptions currently used to keep planning moving. **None is 
 #### Q-12 — VĀCASPATI access and license terms
 
 - **Priority:** P0
-- **Status:** OPEN
+- **Status:** RESOLVED (access) / evidence pending (D-57, 2026-11-28)
 - **Blocks:** M2, long-document evaluation
 - **Question:** Will gated access be granted, and what exact terms apply at acceptance time?
 - **Why it matters:** The long-document complement and the held-out long-document pool depend on it. The license is recorded as MIT on the card, but gated access can add conditions.
-- **Current state:** Card checked (MIT, ~4.67M rows, 337 MB, gated); not accepted or downloaded.
-- **Resolution path:** Log in, accept, download, save the license text and date.
+- **Current state:** Student reported access granted (2026-11-28). Exact acceptance date, HF account, terms shown, and revision/commit still to be recorded at download time.
+- **Resolution path:** Record acceptance evidence and download; save the license text and date.
 - **Owner:** Student.
-- **Record in:** Data card; `decision_log.md` D-23.
+- **Record in:** Data card; `decision_log.md` D-23, D-57.
 
 ---
 
 #### Q-13 — bnContextQA license and author contact
 
 - **Priority:** P1
-- **Status:** OPEN
+- **Status:** RESOLVED (policy: cite-only) (D-56, 2026-11-28)
 - **Blocks:** Evaluation anchor, release
 - **Question:** Can bnContextQA be used and redistributed? Is there a license on the paper or repository?
 - **Why it matters:** The repo has no license file. Using it without permission is a legal and ethical risk.
-- **Current state:** Repo checked; no license file found; email drafted in `thesis-proposal.md` Appendix A; not sent.
-- **Resolution path:** Inspect the repo; send the email; record the response. If no permission, do not redistribute; use only for internal evaluation or drop it.
+- **Current state:** Decision made: **cite-only anchor**. Do not download/copy/reuse/redistribute data without written permission. Optional: still email the authors for a cleaner citation/permission record, but the project does not depend on it.
+- **Resolution path:** Not required for the project to proceed. Cite the paper/repo; explain the difference vs RULER-Bn.
 - **Owner:** Student.
-- **Record in:** Data card; `decision_log.md` D-26.
+- **Record in:** Data card; `decision_log.md` D-26, D-56.
 
 ---
 
 #### Q-14 — English control corpus
 
 - **Priority:** P0
-- **Status:** OPEN
+- **Status:** RESOLVED (C4 `en` matched subsample) (D-56, 2026-11-28)
 - **Blocks:** Q3, M4
 - **Question:** Which English corpus will be used for the matched comparison: SlimPajama, C4, or English Wikipedia?
-- **Why it matters:** Q3 needs a matched English sample. SlimPajama was not verifiable through the tool (HTTP 401); C4's license and filtering must be confirmed.
-- **Current state:** SlimPajama unverified; C4 proposed as fallback; Wikipedia is a domain-match option.
-- **Options:**
-  - **A. SlimPajama:** deduplicated, common; access/license unverified.
-  - **B. C4 English:** public, ODC-BY (verify); filtered web text; domain may differ from IndicCorp news.
-  - **C. English Wikipedia:** clean, license clear; narrower domain; good for a Wikipedia-vs-Wikipedia comparison.
-  - **D. News corpus:** best domain match to IndicCorp; license/access uncertain.
-- **AI suggestion:** Use Wikipedia-vs-Wikipedia as the primary matched-domain comparison and C4/SlimPajama as a secondary web-text robustness check. This controls domain better than matching IndicCorp news to C4 web text without knowing the mixture.
-- **Resolution path:** Browser check; license check; build matched samples.
+- **Why it matters:** Q3 needs a matched English sample. SlimPajama was not verifiable; C4 is the replacement with a clear ODC-BY license.
+- **Current state:** Decided: **C4 `en`, matched subsample only** (never the full ~326 GB). SlimPajama dropped. English Wikipedia may still be used as a secondary domain-matched option if needed.
+- **Resolution path:** Pin the exact C4 subset/rule/seed/revision in `data/manifest.md` at download time; record ODC-BY attribution.
 - **Owner:** Student.
-- **Record in:** `decision_log.md` D-24.
+- **Record in:** `decision_log.md` D-24, D-56.
 
 ---
 
@@ -821,15 +815,15 @@ These are working assumptions currently used to keep planning moving. **None is 
 #### Q-43 — Short-context suite licenses and formats
 
 - **Priority:** P1
-- **Status:** OPEN
+- **Status:** RESOLVED (final set) / prompt format still open (D-56, 2026-11-28)
 - **Blocks:** M7 evaluation
 - **Question:** Are boolq_bn, commonsenseqa-bn, openbookqa-bn, piqa-bn usable, and in what prompt format?
 - **Why it matters:** A sanity suite with unverified licenses or mismatched formats is not usable evidence.
-- **Current state:** Public on HF as recorded; licenses/formats unverified.
-- **AI suggestion:** Verify each card; use a single standardized prompt format; report per-task accuracy and chance baselines; drop any task whose license is unclear.
-- **Resolution path:** M5/M7; record.
+- **Current state:** Final set = **boolq_bn, commonsenseqa-bn, piqa-bn** (all MIT). **openbookqa-bn dropped** (license unknown). Prompt format still to be decided at M5/M7.
+- **AI suggestion:** Use a single standardized prompt format; report per-task accuracy and chance baselines.
+- **Resolution path:** Pin prompt format at M5/M7; record.
 - **Owner:** Student.
-- **Record in:** `decision_log.md` D-35 update.
+- **Record in:** `decision_log.md` D-35, D-56.
 
 ---
 
@@ -1005,8 +999,8 @@ These are working assumptions currently used to keep planning moving. **None is 
 | Q-03 lab policy | P0 | M1, M6 | Student | M0 |
 | Q-06 novelty search | P0 | claims | Student | M0 |
 | Q-07 Claim A | P0 | proposal | Student + advisor | M0 |
-| Q-12 VĀCASPATI | P0 | M2 | Student | M0 |
-| Q-14 English control | P0 | M4 | Student | M0/M1 |
+| Q-12 VĀCASPATI | P0 (resolved access; evidence pending) | M2 | Student | M0 |
+| Q-14 English control | P0 (resolved: C4 en subsample) | M4 | Student | M0/M1 |
 | Q-15 IndicCorp sampling | P0 | M2 | Student | M2 |
 | Q-17 matching | P0 | M6 | Student + advisor | M2 |
 | Q-18 Q2 design | P0 | M6 | Student + advisor | M3 |
@@ -1026,7 +1020,7 @@ These are working assumptions currently used to keep planning moving. **None is 
 | Q-05 publication | P1 | M5/M9 | Student + advisor | M0 |
 | Q-08 Claim B | P1 | benchmark | Student | M0 |
 | Q-09 Claim C | P1 | Q3 | Student | M0 |
-| Q-13 bnContextQA license | P1 | eval | Student | M0 |
+| Q-13 bnContextQA license | P1 (resolved: cite-only) | eval | Student | M0 |
 | Q-16 mixture ratio | P1 | M2 | Student + advisor | M2 |
 | Q-19 ruler tail | P1 | M2 | Student | M2 |
 | Q-20 doc boundaries | P1 | M2 | Student | M2 |
@@ -1038,7 +1032,7 @@ These are working assumptions currently used to keep planning moving. **None is 
 | Q-29 word definition | P1 | M2 | Student | M2 |
 | Q-37 checkpointing | P1 | M6 | Student | M1 |
 | Q-42 release license | P1 | M5/M9 | Student + advisor | M5 |
-| Q-43 short-context suite | P1 | M7 | Student | M5 |
+| Q-43 short-context suite | P1 (resolved set; prompt format open) | M7 | Student | M5 |
 | Q-44 Q3 extraction | P1 | M4 | Student | M4 |
 | Q-46 efficiency harness | P1 | M8 | Student | M7 |
 | Q-47 32K–64K models | P1 | M5 | Student | M5 |

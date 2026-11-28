@@ -1,7 +1,7 @@
 # Dataset Decision Record
 
-**Status:** Final decision record (2026-11-28 verification pass). Not supervisor-approved.
-**Companions:** `04-experimental-design.md` §3 · `09-decisions-log.md` D-22 to D-26 · `14-compute-and-hardware.md` (disk budget)
+**Status:** FINAL (approved by the student 2026-11-28). Not supervisor-approved, but the project's dataset selection is now frozen.
+**Companions:** `04-experimental-design.md` §3 · `09-decisions-log.md` D-22 to D-26, D-35, D-56, D-57 · `14-compute-and-hardware.md` (disk budget)
 
 ---
 
@@ -20,7 +20,7 @@ What was **not** verified: full-file downloads, local checksums, full-scale cont
 | Dataset | Decision | License / access | Public-size evidence | Notes |
 |---|---|---|---|---|
 | **IndicCorp v2 `ben_Beng`** | ✅ KEEP (primary) | CC-0 (README statement); public, not gated | ~2.06 GB parquet, ~29.6M rows estimated | Save the README/CC-0 statement you already found, plus HF revision/date. |
-| **VĀCASPATI** | ✅ KEEP (long-document complement) | MIT on card; **gated `auto`** | ~0.99 GB | You must complete HF gated-access flow yourself; record date, terms shown, revision. |
+| **VĀCASPATI** | ✅ KEEP (long-document complement) | MIT on card; **gated `auto`** — **access granted 2026-11-28** | ~0.99 GB | Record acceptance date, HF account, terms shown, revision at download. |
 | OSCAR / mC4 Bengali | ❌ AVOID for core | — | — | Noisy web duplication would confound the controlled ablation (D-25). |
 
 ### English control (Q3)
