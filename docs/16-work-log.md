@@ -204,3 +204,17 @@
 - **Broke / uncertain:** `IndicCorpV2` config-level size is not exposed by HF metadata (`config_download_gib=None`), so size must be recorded after real download. Gated VĀCASPATI requires HF_TOKEN.
 - **Decision needed:** before real pretraining download, pin IndicCorp revision/subset and C4 matched subsample rule.
 - **Next:** WP2 cleaning/segmentation scaffold, or run tokenizer pilot on a small real eval/IndicCorp sample.
+
+## 2026-11-28 — WP2 cleaning + segmentation scaffold added
+
+- **Milestone:** M2 (corpus/tokenizer), WP2 cleaning/segmentation.
+- **Done:**
+  - Implemented `src/data/clean.py`: NFC, whitespace/control cleanup, Bangla script filter, URL/repetition boilerplate removal, length filters.
+  - Implemented `src/data/segment.py`: first-pass danda/punctuation sentence splitter.
+  - Implemented `scripts/preprocess.py` with `--stage clean|segment`, `--synthetic` or `--input`, `--audit-sample`.
+  - Added `tests/test_clean.py` (6) and `tests/test_segment.py` (4).
+  - Verified synthetic clean/segment run: clean kept=4/dropped=2; segment docs=6/sentences=8; audit file written.
+- **Evidence:** `pytest tests -q` → 31 passed; `scripts/preprocess.py --stage clean/segment --synthetic` runs end-to-end.
+- **Broke / uncertain:** segmentation is a first-pass danda split only; BNLP/tool pass, abbreviation guards, and real-corpus audit are deferred. JSONL field mapping for real datasets still to be added.
+- **Decision needed:** none right now. Manual ~200-sentence audit remains before segmentation freeze.
+- **Next:** WP4 dedup/split scaffolding, then real tokenizer pilot on a small Bangla sample.
