@@ -15,6 +15,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from tqdm import tqdm
 
 from .checkpoint import atomic_load, atomic_save
 from .config import TrainingConfig
@@ -82,16 +83,37 @@ class Trainer:
         total_steps: int | None = None,
     ) -> int:
         total = self.config.total_steps if total_steps is None else total_steps
-        for s in range(start_step, total):
+        tqdm.write(
+            f"training device={self.device} start_step={start_step} "
+            f"total_steps={total}"
+        )
+
+        pbar = tqdm(
+            range(start_step, total),
+            initial=start_step,
+            total=total,
+            desc="train",
+            unit="step",
+        )
+
+        for s in pbar:
             x = data.batch_at_step(s).to(self.device)
             loss = self._train_step(x)
             self.step = s + 1
             self.tokens_seen += x.numel()
             self.last_loss = loss
+            lr = self.scheduler.get_last_lr()[0]
 
-            if (s + 1) % self.config.log_interval == 0 or (s + 1) == total:
-                lr = self.scheduler.get_last_lr()[0]
-                print(
+            pbar.set_postfix(
+                loss=f"{loss:.4f}",
+                lr=f"{lr:.2e}",
+                tokens=self.tokens_seen,
+            )
+
+            if self.config.log_interval > 0 and (
+                (s + 1) % self.config.log_interval == 0 or (s + 1) == total
+            ):
+                tqdm.write(
                     f"step {self.step}/{total} loss={loss:.4f} "
                     f"lr={lr:.6e} tokens={self.tokens_seen}"
                 )
@@ -101,8 +123,9 @@ class Trainer:
             ) % self.config.checkpoint_interval == 0:
                 path = self.run_dir / "checkpoints" / f"step_{self.step:07d}.pt"
                 self.save(path)
-                print(f"  saved checkpoint {path}")
+                tqdm.write(f"  saved checkpoint {path}")
 
+        tqdm.write(f"training complete step={self.step}/{total} loss={self.last_loss:.4f}")
         return self.step
 
     def _train_step(self, x: torch.Tensor) -> float:
@@ -134,8 +157,12 @@ class Trainer:
             "best_val_loss": self.best_val_loss,
             "last_loss": self.last_loss,
             "rng": {
-                "torch": torch.get_rng_state(),
-                "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
+                # Store CPU copies explicitly: torch.save may keep CUDA tensors,
+                # and torch.set_rng_state / numpy/random expect CPU-side state.
+                "torch": torch.get_rng_state().cpu(),
+                "cuda": [t.cpu() for t in torch.cuda.get_rng_state_all()]
+                if torch.cuda.is_available()
+                else [],
                 "numpy": np.random.get_state(),
                 "random": random.getstate(),
             },
@@ -158,8 +185,8 @@ class Trainer:
         self.last_loss = state.get("last_loss")
 
         rng = state["rng"]
-        torch.set_rng_state(rng["torch"])
+        torch.set_rng_state(rng["torch"].cpu())
         if torch.cuda.is_available() and rng.get("cuda"):
-            torch.cuda.set_rng_state_all(rng["cuda"])
+            torch.cuda.set_rng_state_all([t.cpu() for t in rng["cuda"]])
         np.random.set_state(rng["numpy"])
         random.setstate(rng["random"])

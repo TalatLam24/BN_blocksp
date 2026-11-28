@@ -122,3 +122,30 @@
 - **Broke / uncertain:** trainer is FP32-only; precision/optimization slots remain open for M6. Block-sparse forward is still the per-position reference (slow); M8 kernel work remains.
 - **Decision needed:** none.
 - **Next:** optionally run the smoke test on the GTX 1660 (`--cuda`), then M2 data/tokenizer work. Documented in detail in `docs/18-smoke-test-report.md`.
+
+## 2026-11-28 — GPU smoke test passed; RNG save/restore bug fixed
+
+- **Milestone:** M3 (training harness) + smoke test on GTX 1660.
+- **Done:**
+  - Ran `smoke_test.py --cuda` (dense) and `--attention block_sparse --cuda` on the GTX 1660.
+  - Found a real bug: `torch.load(..., map_location="cuda")` moved the saved RNG-state tensors to CUDA, so `torch.set_rng_state` and `torch.cuda.set_rng_state_all` rejected them (`RNG state must be a torch.ByteTensor`).
+  - Fixed `Trainer.save/load` to store RNG states as CPU tensors and explicitly `.cpu()` on restore.
+  - Re-ran both GPU smoke tests: **PASS** (resumed trajectory matches continuous exactly).
+  - Full suite still **12 passed**.
+- **Evidence:** dense CUDA and sparse CUDA smoke output both end with `PASS: resume reproduced the continuous trajectory`; `pytest tests` → 12 passed.
+- **Broke / uncertain:** RNG-state restore is now covered by the smoke rehearsal only; a dedicated automated T6 fault-injection test is still pending. Multi-GPU RNG restore not exercised (single GTX 1660).
+- **Decision needed:** none.
+- **Next:** commit this fix, then M2 data/tokenizer work (T10/T11 come with the tokenizer/split pipeline).
+
+## 2026-11-28 — Added live training progress bar
+
+- **Milestone:** M3 (training harness UX).
+- **Done:**
+  - Added a `tqdm` progress bar to `Trainer.train()` so each step updates loss, LR, and tokens seen in place; it is now obvious the loop is running rather than stuck.
+  - Kept `log_interval` persistent log lines and checkpoint messages via `tqdm.write` so they don't corrupt the bar.
+  - Added explicit `training device=... start_step=... total_steps=...` start line and `training complete ...` end line.
+  - Verified: dense CPU smoke PASS, full pytest 12 passed, tqdm 4.70.1 available.
+- **Evidence:** smoke test ends `PASS: resume reproduced the continuous trajectory`; `pytest tests` → 12 passed.
+- **Broke / uncertain:** none. `log_interval` now controls persistent log lines only; the live bar is always shown.
+- **Decision needed:** none.
+- **Next:** commit this, then M2 data/tokenizer work.
