@@ -93,3 +93,16 @@
 - **Broke / uncertain:** block-sparse forward is a correctness-first reference (per-position loop); performance kernel work deferred to M8. T3 is currently a "finite + shape" check, not the full manual-gather comparison.
 - **Decision needed:** none right now.
 - **Next:** strengthen T3 with explicit manual-gather comparison, add T4/T5 (own-block inclusion, gradient flow), then the home smoke test.
+
+## 2026-11-28 — T3 strengthened, T4/T5 added
+
+- **Milestone:** M3 (correctness gates complete for the attention core).
+- **Done:**
+  - Rewrote T3 as a genuine manual-gather reference: an independent explicit MoBA reimplementation compares equal to the layer for both gated and force-all selection.
+  - Added T4 (own-block always selected): with top_k=1, perturbing an out-of-block token does not change output while perturbing an own-block token does.
+  - Added T5 (gradient flow) for both dense and sparse: every parameter gets a finite, nonzero gradient.
+  - **All 11 tests pass.**
+- **Evidence:** `pytest tests` → 11 passed; T1/T3/T4/T5 now cover the core correctness gates.
+- **Broke / uncertain:** block-sparse forward is still a correctness-first per-position reference; performance kernel work remains M8.
+- **Decision needed:** none.
+- **Next:** home smoke test — tiny config, a few training steps, checkpoint/resume rehearsal on the GTX 1660.
