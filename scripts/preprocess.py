@@ -22,7 +22,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.data.clean import clean_text
+from src.data.dedup import dedup_documents
 from src.data.segment import segment_sentences
+from src.data.split import split_documents
 
 
 SYNTHETIC_SAMPLE = [
@@ -115,13 +117,80 @@ def _segment(args: argparse.Namespace) -> None:
         print(f"wrote audit -> {audit_path}")
 
 
+def _load_docs(args: argparse.Namespace) -> list[tuple[str, str]]:
+    """Load (doc_id, text) pairs from synthetic sample or a JSONL/text input."""
+    if args.synthetic:
+        return [(str(i), text) for i, text in enumerate(SYNTHETIC_SAMPLE)]
+
+    path = Path(args.input)
+    if path.suffix == ".jsonl":
+        docs: list[tuple[str, str]] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            obj = json.loads(line)
+            text = obj.get("text") or " ".join(obj.get("sentences", []))
+            doc_id = str(obj.get("doc_id", len(docs)))
+            docs.append((doc_id, text))
+            if args.limit_docs and len(docs) >= args.limit_docs:
+                break
+        return docs
+
+    return [(str(i), text) for i, text in enumerate(_iter_input_docs(args))]
+
+
+def _dedup(args: argparse.Namespace) -> None:
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / "deduped.jsonl"
+
+    docs = _load_docs(args)
+    method = args.dedup_method
+    kept, stats = dedup_documents(
+        docs,
+        method=method,
+        near_dup_threshold=args.jaccard_threshold,
+    )
+
+    with out_path.open("w", encoding="utf-8") as f:
+        for doc_id, text in kept:
+            f.write(json.dumps({"doc_id": doc_id, "text": text}, ensure_ascii=False) + "\n")
+
+    print(f"dedup method={method}: {stats}")
+    print(f"wrote -> {out_path}")
+
+
+def _split(args: argparse.Namespace) -> None:
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    docs = _load_docs(args)
+    doc_ids = [doc_id for doc_id, _ in docs]
+    assignment = split_documents(doc_ids, seed=args.seed, val_frac=args.val_frac, test_frac=args.test_frac)
+
+    buckets = {"train": [], "val": [], "test": []}
+    for (doc_id, text), split in zip(docs, [assignment[d] for d in doc_ids]):
+        buckets[split].append((doc_id, text))
+
+    for split, items in buckets.items():
+        path = out_dir / f"{split}.jsonl"
+        with path.open("w", encoding="utf-8") as f:
+            for doc_id, text in items:
+                f.write(json.dumps({"doc_id": doc_id, "text": text}, ensure_ascii=False) + "\n")
+
+    counts = {k: len(v) for k, v in buckets.items()}
+    print(f"split seed={args.seed}: {counts}")
+    print(f"wrote -> {out_dir}/{{train,val,test}}.jsonl")
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", required=True, choices=["clean", "segment"])
-    parser.add_argument("--input", type=str, help="path to a .txt file or directory of .txt files")
+    parser.add_argument("--stage", required=True, choices=["clean", "segment", "dedup", "split"])
+    parser.add_argument("--input", type=str, help="path to a .txt/.jsonl file or directory of .txt files")
     parser.add_argument("--synthetic", action="store_true", help="use a built-in sample")
     parser.add_argument("--output-dir", type=str, default="data/processed")
     parser.add_argument("--limit-docs", type=int, default=0, help="stop after N documents (0 = no limit)")
@@ -135,6 +204,15 @@ def main() -> None:
     # Segment options
     parser.add_argument("--audit-sample", type=int, default=0, help="write first N docs to audit_sample.txt")
 
+    # Dedup options
+    parser.add_argument("--dedup-method", choices=["exact", "minhash"], default="exact")
+    parser.add_argument("--jaccard-threshold", type=float, default=0.8)
+
+    # Split options
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--val-frac", type=float, default=0.01)
+    parser.add_argument("--test-frac", type=float, default=0.01)
+
     args = parser.parse_args()
 
     if not args.synthetic and not args.input:
@@ -142,8 +220,12 @@ def main() -> None:
 
     if args.stage == "clean":
         _clean(args)
-    else:
+    elif args.stage == "segment":
         _segment(args)
+    elif args.stage == "dedup":
+        _dedup(args)
+    else:
+        _split(args)
 
 
 if __name__ == "__main__":

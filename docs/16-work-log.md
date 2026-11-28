@@ -218,3 +218,17 @@
 - **Broke / uncertain:** segmentation is a first-pass danda split only; BNLP/tool pass, abbreviation guards, and real-corpus audit are deferred. JSONL field mapping for real datasets still to be added.
 - **Decision needed:** none right now. Manual ~200-sentence audit remains before segmentation freeze.
 - **Next:** WP4 dedup/split scaffolding, then real tokenizer pilot on a small Bangla sample.
+
+## 2026-11-28 — WP4 dedup + document split scaffolding added
+
+- **Milestone:** M2 (corpus/tokenizer), WP4 dedup/split.
+- **Done:**
+  - Implemented `src/data/dedup.py`: exact SHA-256 dedup + character-shingle MinHash near-dedup with recorded params (`shingle_size`, `num_hashes`, `jaccard_threshold`).
+  - Implemented `src/data/split.py`: deterministic hash-bucketed document split (`seed:doc_id`) into train/val/test; no doc can be in two splits.
+  - Extended `scripts/preprocess.py` with `--stage dedup` and `--stage split`, including `--dedup-method`, `--jaccard-threshold`, `--seed`, `--val-frac`, `--test-frac`.
+  - Added `tests/test_dedup.py` (3) and `tests/test_split.py` (4).
+  - Verified synthetic dedup/split runs; exact dedup kept=6/input=6; split seed=0 → train=5/val=1/test=0 (expected for tiny sample).
+- **Evidence:** `pytest tests -q` → 38 passed; `preprocess.py --stage dedup/split --synthetic` run end-to-end.
+- **Broke / uncertain:** MinHash near-dedup is O(n²) in this scaffold and tuned on tiny samples; real use needs a vectorized/bucketed pass and a measured threshold audit. Split ratios on a tiny sample can produce an empty test split; fine for scaffold, must be checked with absolute token counts on real data.
+- **Decision needed:** before real dedup/split, record MinHash params and validate split counts.
+- **Next:** tokenizer pilot on a small real Bangla sample (using the already-working downloader), then pack/manifests (WP7).
