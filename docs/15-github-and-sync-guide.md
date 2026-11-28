@@ -1,6 +1,7 @@
 # GitHub and Two-PC Sync Guide
 
 **Status:** Operational guide for the home PC ↔ lab PC workflow.
+**Companion:** `17-lab-runbook.md` — the full, step-by-step lab operating guide.
 
 ---
 

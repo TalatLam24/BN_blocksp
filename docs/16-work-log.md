@@ -64,3 +64,15 @@
 - **Broke / uncertain:** VĀCASPATI acceptance date/account/terms/revision still to be recorded at download time.
 - **Decision needed:** none (dataset selection is frozen).
 - **Next:** create `docs/17-lab-runbook.md` + run registry/error templates, then M3 code.
+
+## 2026-11-28 — Lab runbook created
+
+- **Milestone:** M1 (lab workflow readiness).
+- **Done:**
+  - Wrote `docs/17-lab-runbook.md`: complete self-contained lab guide (first-time setup, daily loop, Git rules, checkpoint/resume policy, failure handling, worst-case scenarios, templates, quick-reference card).
+  - Created `experiments/run_registry.md` (tracked run summary table).
+  - Added `.gitignore` exception so the run registry is tracked while big run artifacts stay ignored.
+- **Evidence:** new files listed above.
+- **Broke / uncertain:** training/eval scripts and exact commands are still skeletons; runbook marks them **[PENDING]** until M3 code exists.
+- **Decision needed:** none.
+- **Next:** implement M3 core — `transformer.py`, `block_sparse.py`, `blocks.py`, correctness tests T1/T2/T8/T9.

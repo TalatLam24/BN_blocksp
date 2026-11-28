@@ -1,0 +1,456 @@
+# Lab PC Runbook — Complete Operating Guide
+
+**Purpose:** This is the **only** instruction set you will have in the lab. You will not have Command Code or this chat there. Read the whole file once before your first lab day, then follow it section by section.
+
+**Machine covered:** Lab PC (RTX 3060, 12 GB VRAM, ~400 GB free disk, 6–7 hours/day access).
+**Companion docs:** `docs/14-compute-and-hardware.md` (hardware/disk) · `docs/15-github-and-sync-guide.md` (Git rules) · `docs/11-roadmap.md` (milestones) · `docs/16-work-log.md` (what's next).
+
+---
+
+## 0. READ THIS FIRST — status of the scripts
+
+**Important and honest:** the project code is being built in stages. As of the day this runbook was written, the model and training scripts are **skeletons** — they print "not implemented" and do not train yet.
+
+What this means for you:
+
+- Everything in this runbook about **setup, Git, environment, checkpoints policy, logging, error reporting, and worst-case recovery** is real and applies from day one.
+- The **exact training/eval commands** (Section 5 onward) will be filled in with real commands once the M3 code and a home smoke test are done. Do **not** go to the lab and try to run training before those sections are marked **[READY]**.
+- Before your first lab day, check `docs/16-work-log.md` and this runbook's Section 1 for the current **[READY]** / **[NOT READY]** markers.
+
+### Status legend used throughout
+
+| Marker | Meaning |
+|---|---|
+| **[READY]** | Command or step is real and works now. |
+| **[PENDING]** | The underlying code/script does not exist yet. Do not run it yet; wait until it is marked READY in a later update. |
+| **[CHECK]** | A verification step; do it and record the result. |
+
+---
+
+## 1. The big picture (30 seconds)
+
+- **Home PC** = prepare data, write code, run small tests, analyze results, write the thesis.
+- **Lab PC** = run the long training jobs (the six 30M/125M runs) using the RTX 3060.
+- **GitHub** = the sync bridge. Small files (code, docs, configs, small metrics) go through Git. Big files (datasets, checkpoints, big logs) never go through Git.
+
+You are not required to understand every line of code. You **are** required to follow the discipline: **pull before starting, push after finishing, never push big files, never guess through a serious failure.**
+
+The single most important habit: **write everything down.** If you don't record what you did, nobody (including you, later) can reconstruct the run.
+
+---
+
+## 2. First-time lab PC setup
+
+Do this **once** on the lab PC. Work through it top to bottom and record results in a new file `docs/lab_setup_log.md` (create it with a text editor, or copy the template in Section 11).
+
+### 2.1 Record the hardware inventory **[CHECK]**
+
+Open PowerShell and run these, then write the outputs into `docs/lab_setup_log.md`:
+
+```powershell
+# 1. GPU, driver, memory
+nvidia-smi
+
+# 2. CPU and RAM
+Get-CimInstance Win32_Processor | Select-Object -Property Name,NumberOfCores,NumberOfLogicalProcessors
+Get-CimInstance Win32_ComputerSystem | Select-Object -Property TotalPhysicalMemory
+
+# 3. Disk free space (adjust drive letters to what you actually have)
+Get-PSDrive -PSProvider FileSystem | Select-Object Name,@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}},@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}
+
+# 4. Python versions available
+py -0p
+
+# 5. Git
+git --version
+```
+
+Record the **GPU name, driver version, CUDA version shown in nvidia-smi, total RAM, free disk, and Python versions**. These go into the run registry later.
+
+### 2.2 Check Python 3.12 exists **[CHECK]**
+
+You need **Python 3.12** (3.15 has no PyTorch wheels).
+
+```powershell
+py -0p
+```
+
+If `-V:3.12` is not listed, install Python 3.12 first (`winget install Python.Python.3.12`), then open a new PowerShell and verify again.
+
+### 2.3 Clone the repository **[READY]**
+
+Pick a stable location (for example `C:\BN_blocksp` or a data drive). Then:
+
+```powershell
+git clone https://github.com/TalatLam24/BN_blocksp.git
+cd BN_blocksp
+git status
+```
+
+If `git clone` fails with an authentication error, see Section 10 ("Git push/pull fails").
+
+### 2.4 Create the virtual environment **[READY]**
+
+From inside the repo root (the folder containing `README.md`):
+
+```powershell
+# Force Python 3.12 even if another version is the system default.
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python --version          # must print 3.12.x
+```
+
+If the activation command is blocked by the execution policy, run this first, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+### 2.5 Install PyTorch with CUDA **[READY]**
+
+The lab GPU is an **RTX 3060 (Ampere)**. Install the CUDA 12.4 PyTorch build to match the home PC. This line is the one part that must come **before** `requirements.txt`:
+
+```powershell
+pip install torch --index-url https://download.pytorch.org/whl/cu124
+```
+
+Then verify CUDA actually works:
+
+```powershell
+python -c "import torch; print(torch.__version__); print('cuda', torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'no gpu')"
+```
+
+Expected: `torch` version prints, `cuda True`, and `NVIDIA GeForce RTX 3060`.
+
+**If CUDA is False or the GPU name is wrong**, do not proceed to training. See Section 10 ("CUDA / GPU problems").
+
+### 2.6 Install the rest of the requirements **[READY]**
+
+```powershell
+pip install -r requirements.txt
+```
+
+### 2.7 Set up the Hugging Face token (for gated VĀCASPATI) **[READY]**
+
+VĀCASPATI is gated. You already accepted access on your Hugging Face account. On the lab PC you need a token to download it.
+
+1. On Hugging Face (in a browser): go to your profile → Settings → Access Tokens → create a **read** token.
+2. On the lab PC, run:
+
+```powershell
+pip install huggingface_hub   # already installed, but safe to re-run
+huggingface-cli login
+```
+
+Paste the token when asked. **Never paste the token into a file that gets committed to Git.**
+
+If you prefer a `.env` file, copy `.env.example` to `.env` and put `HF_TOKEN=...` there. The `.env` file is already gitignored, so it will not be pushed.
+
+### 2.8 Confirm the setup with a smoke check **[READY]**
+
+```powershell
+python -c "import torch, numpy, datasets, tokenizers, pandas; print('imports OK'); print('cuda', torch.cuda.is_available())"
+```
+
+Write the result into `docs/lab_setup_log.md`. You are now ready to pull code and follow the daily workflow.
+
+---
+
+## 3. Daily workflow (the core loop)
+
+This section applies **every single lab day**, no matter which milestone you are on.
+
+### Start of session
+
+```powershell
+cd <path-to-BN_blocksp>
+git pull                     # 1. get latest code/docs from home
+.\.venv\Scripts\Activate.ps1 # 2. activate environment
+git log --oneline -5         # 3. see what changed since last time
+```
+
+Then read the **"Current lab task"** block at the top of `docs/16-work-log.md`. It tells you exactly what to do today.
+
+Check disk before running anything long:
+
+```powershell
+Get-PSDrive -PSProvider FileSystem | Where-Object {$_.Free -gt 0} | Select-Object Name,@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
+```
+
+### During the session
+
+- Follow the exact command in the current-lab-task block.
+- Watch the first minute of logs to confirm the run is healthy (loss is a finite number, steps are advancing, no errors).
+- Note anything unusual in `docs/16-work-log.md` immediately — do not rely on memory.
+
+### End of session (do not skip)
+
+1. Stop the run cleanly (the run script will have a documented stop method).
+2. Confirm the latest checkpoint was written.
+3. Record: run id, last step, tokens seen, loss, any issue.
+4. Commit and push small tracked files (Section 8).
+5. Confirm `git status` is clean and the push succeeded.
+
+**Never** end the day by killing the machine without confirming a recent checkpoint exists.
+
+---
+
+## 4. What goes to Git and what does not
+
+This is the rule that prevents disaster. If unsure, **do not push it** and ask at home later.
+
+| Push to GitHub (tracked, small) | Never push (gitignored) |
+|---|---|
+| `docs/` — all markdown | `data/` — datasets |
+| `src/`, `scripts/`, `configs/`, `tests/` | `models/checkpoints/` — model weights |
+| `results/` — final small figures/tables | `experiments/runs/`, `experiments/logs/` — big run artifacts |
+| `experiments/run_registry.md` — the run summary table | `literature/papers/`, `literature/extracted/` |
+| `docs/lab_setup_log.md` — your lab setup notes | `.env`, `.venv/`, any `*.log`, any `*.key` |
+
+When in doubt, run `git status --short` before every commit and look at what is staged. Only stage files you recognize as small text files.
+
+---
+
+## 5. Downloading the datasets on the lab PC **[PENDING]**
+
+This section will be filled in when `scripts/download_data.py` is implemented. Until then, the download script only prints a placeholder message and must not be treated as a data download.
+
+When it is ready, the rule will be:
+
+```powershell
+python scripts/download_data.py
+```
+
+- It downloads **only** the pinned subsets from `data/manifest.md`: IndicCorp `ben_Beng` (~2 GB), VĀCASPATI (~1 GB), C4 `en` matched subsample (a few GB, never 326 GB), the 3 hishab eval sets, and Wikipedia subsets.
+- It never downloads full C4 English or full multilingual IndicCorp.
+- Record the downloaded revision/date into `data/manifest.md` after it finishes.
+
+Do **not** run a manual "download the whole thing" command for C4 or multilingual IndicCorp.
+
+---
+
+## 6. Running the home smoke test (rehearsal) **[PENDING]**
+
+Before you do real lab training, you will rehearse the entire workflow at home on the GTX 1660 with a tiny run. This section is a placeholder until that smoke test is built. The purpose is to prove, on a small scale, that you can:
+
+1. start a run,
+2. see healthy logs,
+3. save a checkpoint,
+4. stop,
+5. resume from that checkpoint,
+6. log the result,
+7. commit and push.
+
+Do not skip the smoke test. It is a fraction of the time of a real run and it catches environment problems before they cost you a lab day.
+
+---
+
+## 7. Starting and monitoring a real training run **[PENDING]**
+
+This section will contain the exact commands (likely `python scripts/train.py --config configs/training/<name>.yaml --run-id <id>` or similar), plus:
+
+- where the logs go,
+- where checkpoints go,
+- what a healthy first minute looks like (finite loss, steps advancing, GPU utilization),
+- the warning signs to watch for (loss = NaN, loss stuck at `ln(vocab)`, OOM, zero GPU activity).
+
+Until it is READY, do not attempt a long run.
+
+---
+
+## 8. Checkpoint, resume, and end-of-day **[PENDING — policy is real, commands come with the code]**
+
+The **policy** is fixed and you must internalize it now:
+
+- Checkpoints are saved periodically (the exact cadence will be set in the config, e.g., every N steps or N minutes).
+- At least the last **and** the best-validation checkpoint are kept.
+- The run script will write checkpoints atomically (temp file then rename) so a crash during a save does not corrupt the last good checkpoint.
+- Each checkpoint has a small metadata file: step, tokens seen, optimizer/scheduler/RNG state, config hash, and Git commit.
+- Resume means "continue from the exact state," not "start over."
+
+The exact **commands** to stop, save, and resume will be added here once the training script exists.
+
+---
+
+## 9. Saving results and pushing to GitHub **[READY — workflow, with placeholder for the run command]**
+
+The safe sequence for ending a lab day:
+
+```powershell
+# 1. Record the day's work in the work log
+#    (edit docs/16-work-log.md with a text editor or `notepad docs\16-work-log.md`)
+
+# 2. Stage only the small tracked files
+git add docs results experiments/run_registry.md
+
+# 3. Review what is staged — this is your safety check
+git status --short
+
+# 4. Commit with a clear message
+git commit -m "lab: run-<id> checkpoint <step> — <one-line note>"
+
+# 5. Push
+git push
+```
+
+**Checklist before pushing:**
+
+- [ ] `git status --short` shows only small text files, not data/checkpoints/logs.
+- [ ] The commit message says what changed and why.
+- [ ] The push output ends with something like `xxxxx..yyyyy main -> main` (this means success).
+
+The red "NativeCommandError" text that PowerShell sometimes shows around `git push` is **normal** — it is git writing progress to stderr, not a failure. Confirm success by looking for the `main -> main` line, then run `git status` (it should show `Your branch is up to date with 'origin/main'`).
+
+---
+
+## 10. If something goes wrong — read this before touching anything
+
+The golden rule: **stop, capture, do not improvise destructive fixes.**
+
+For a confusing or blocking failure, do this:
+
+1. **Do not delete checkpoints, data, or `.git`.** Do not run `git reset --hard` or `git push --force` unless the runbook or I explicitly tell you to.
+2. Capture the facts into a new file (or the work log) using the template in Section 11.
+3. Save and push the error report if possible.
+4. If you are unsure, stop the session and bring the report home. Wasting an hour is better than losing a week of training.
+
+### Common failures and what to do
+
+#### (A) `git clone` / `git push` fails with authentication error
+- **Meaning:** the lab PC is not authenticated to GitHub.
+- **Fix:** set up a GitHub Personal Access Token (PAT) or credential manager, or use SSH. Do not paste a token into a file that gets committed. If you cannot fix it on the spot, write down the exact error and finish the session; sync the files another way (e.g., a USB copy of the repo folder) and resolve auth at home.
+
+#### (B) `python --version` is 3.15 instead of 3.12
+- **Meaning:** the wrong Python is being used, or you forgot to activate the venv.
+- **Fix:** activate the venv first (`.\.venv\Scripts\Activate.ps1`), or create the venv with `py -3.12 -m venv .venv`.
+
+#### (C) `torch.cuda.is_available()` is False, or GPU name is wrong
+- **Meaning:** the CUDA build of PyTorch is not installed, or the driver is too old for CUDA 12.4.
+- **Fix:** confirm the driver supports CUDA 12.4 (`nvidia-smi` shows a driver version ≥ 550, and `NVIDIA-SMI ... CUDA Version: 12.x`). If the driver is older, record it and do not downgrade/upgrade the driver without checking lab policy. Bring the `nvidia-smi` output home.
+
+#### (D) Out-of-memory (OOM) during training
+- **Meaning:** the model + activations + optimizer exceed 12 GB at the chosen batch/context.
+- **Fix (only the documented ones):** reduce micro-batch size, enable gradient checkpointing, or reduce context. Record exactly which one you changed. Do **not** silently change the model config — that changes the experiment. Bring the memory error home.
+
+#### (E) Loss becomes NaN or Inf
+- **Meaning:** training diverged; the run is not producing usable numbers.
+- **Fix:** stop the run. Record the step where it happened and the loss history just before it. Push the log. Do not keep training on top of NaN.
+
+#### (F) Power loss / process killed mid-run
+- **Meaning:** the last checkpoint may be the only good state.
+- **Fix:** after the machine is back, check the checkpoint directory for the newest valid checkpoint (and its metadata). Resume from it if the runbook says the resume command is READY. If a checkpoint looks corrupted, fall back to the previous one. Record the interruption in the work log and run registry.
+
+#### (G) Checkpoint corrupted / resume fails
+- **Meaning:** the file is incomplete or mismatched.
+- **Fix:** do not overwrite it. Try the previous checkpoint. Record the error text exactly. Bring it home if it recurs.
+
+#### (H) Disk almost full
+- **Meaning:** checkpoints/logs are accumulating.
+- **Fix:** confirm which drive is full with `Get-PSDrive`. Do **not** delete the best-validation or final checkpoint. If a retention policy is documented (e.g., keep last N + best), follow it; otherwise record the situation and stop new runs until you've freed space safely.
+
+#### (I) Hugging Face download fails with 401/403 (gated dataset)
+- **Meaning:** the HF token is missing or lacks access to VĀCASPATI.
+- **Fix:** run `huggingface-cli login` again and paste the read token; confirm the account has accepted VĀCASPATI's terms. Do not commit the token.
+
+#### (J) "Script not found" or wrong working directory
+- **Meaning:** you are not in the repo root.
+- **Fix:** `cd` to the folder that contains `README.md`, then `pwd` (or `Get-Location`) and confirm before running scripts.
+
+---
+
+## 11. Templates to copy
+
+### 11.1 Lab setup log (`docs/lab_setup_log.md`)
+
+```markdown
+# Lab PC Setup Log
+
+## Machine details
+- Date set up:
+- GPU:
+- Driver / CUDA:
+- CPU:
+- RAM:
+- Free disk:
+- Python versions:
+- Git version:
+- Repo path:
+- PyTorch version and CUDA check:
+
+## Environment
+- venv created: yes/no
+- torch installed from: cu124 index
+- requirements installed: yes/no
+- HF login done: yes/no (token stored in .env, not committed)
+
+## Notes / issues
+- ...
+```
+
+### 11.2 Error report (copy into `docs/16-work-log.md` or a new file)
+
+```markdown
+## ERROR REPORT — YYYY-MM-DD
+
+- **Machine:** lab PC
+- **Date/time:**
+- **What I was trying to do:**
+- **Exact command:**
+- **Git commit:** `git rev-parse --short HEAD`
+- **Config file used:**
+- **Run id / checkpoint:**
+- **What happened before the error:**
+- **Full error text:**
+- **What I changed (if anything):**
+- **Did I delete or overwrite anything?** (should be no)
+```
+
+### 11.3 Daily work-log entry
+
+```markdown
+## YYYY-MM-DD — <one-line title>
+
+- **Milestone:** M1 / M3 / M6 ...
+- **Machine:** lab PC
+- **Done:**
+- **Checkpoint / tokens / loss:**
+- **Broke / uncertain:**
+- **Decision needed:**
+- **Next lab action:**
+```
+
+---
+
+## 12. Quick reference card (print or save this)
+
+```powershell
+# Start of day
+cd <repo>; git pull; .\.venv\Scripts\Activate.ps1; git log --oneline -5
+
+# Check GPU
+nvidia-smi
+
+# Check disk
+Get-PSDrive -PSProvider FileSystem | Where-Object {$_.Free -gt 0} | Select-Object Name,@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
+
+# Verify env
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+
+# End of day (only small files)
+git add docs results experiments/run_registry.md
+git status --short
+git commit -m "lab: <what changed>"
+git push
+```
+
+**Never:** `git add data models/checkpoints experiments/runs experiments/logs literature/papers literature/extracted .env .venv`
+**Never:** `git push --force` or `git reset --hard` without explicit instruction.
+
+---
+
+## 13. How this runbook is kept current
+
+- After every home work session, the "Current lab task" block in `docs/16-work-log.md` and the **[READY]/[PENDING]** markers in this file are updated.
+- Before every lab day, `git pull` and read the top of `docs/16-work-log.md` first.
+- If a section here is wrong or confusing, write it down and fix it when you are home. Do not silently improvise a different procedure.

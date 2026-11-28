@@ -26,6 +26,7 @@ models/checkpoints/
 # Run artifacts
 experiments/
 !experiments/README.md
+!experiments/run_registry.md
 runs/
 logs/
 *.log

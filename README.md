@@ -51,7 +51,7 @@ The source, license, and access status for every dataset are recorded in `docs/0
 
 ## Two-PC sync
 
-See `docs/15-github-and-sync-guide.md`. In short: `git pull` at the start of a session, `git push` at the end. Never commit `data/`, `models/checkpoints/`, or `experiments/`.
+See `docs/15-github-and-sync-guide.md` and `docs/17-lab-runbook.md`. In short: `git pull` at the start of a session, `git push` at the end. Never commit `data/`, `models/checkpoints/`, or raw `experiments/` run artifacts (the tracked `experiments/run_registry.md` is the exception).
 
 ## License
 
