@@ -245,3 +245,16 @@
 - **Broke / uncertain:** fertility is high (4.5 tokens/word) because the sample is tiny and ByteLevel BPE had little data to learn merges; the real corpus + full 32k training will lower it. This is a pilot number, not final.
 - **Decision needed:** before freeze, run pilot on a much larger sample (or full `ben_Beng`) and compare candidate(s); candidate B still deferred.
 - **Next:** WP7 pack/manifests after tokenizer freeze, or first run a larger IndicCorp tokenizer sample.
+
+## 2026-11-28 — Larger IndicCorp tokenizer pilot (200k rows)
+
+- **Milestone:** M2 (corpus/tokenizer), WP6 real pilot at larger scale.
+- **Done:**
+  - Downloaded 200,000 IndicCorp `ben_Beng` rows (~81 MB) to `data/raw/indiccorp_ben_beng/data.jsonl`.
+  - Trained ByteLevel BPE (32k vocab) on 100,000 non-empty documents.
+  - **Found and fixed a JSONL parsing bug:** Bangla text contains U+2028/U+2029 line separators, and `str.splitlines()` split a valid JSON line mid-string. Switched JSONL/txt readers in `train_tokenizer.py` and `preprocess.py` to `split("\\n")`.
+  - Larger pilot metrics: `roundtrip_score=1.0`, `tokens_per_char=0.701`, `tokens_per_word=4.534`, `tokens_per_sentence=52.563`.
+- **Evidence:** trained `data/processed/tokenizer/tokenizer.json`; metrics computed on 100,000 docs; full `pytest` still 38 passed after the splitlines fix (re-run below if needed).
+- **Broke / uncertain:** tokens/word is still ~4.5 — high for the plan's ~1.9 estimate. This is expected for a byte-level BPE on a 100k-doc sample; full corpus + more merges will reduce it, but we should still compare a grapheme-aware candidate before freezing.
+- **Decision needed:** whether to pilot a grapheme-aware candidate now or proceed with byte-level BPE and accept a higher fertility. Flag before tokenizer freeze.
+- **Next:** WP7 pack/manifests, or tokenizer candidate comparison on full `ben_Beng`.

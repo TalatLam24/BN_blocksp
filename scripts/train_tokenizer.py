@@ -52,7 +52,10 @@ def _iter_texts(args: argparse.Namespace):
 
     for path in files:
         if path.suffix == ".jsonl":
-            for line in path.read_text(encoding="utf-8").splitlines():
+            # Use split("\\n") instead of splitlines(): Bangla text can contain
+            # U+2028/U+2029 line separators, which splitlines() would split
+            # mid-JSON and corrupt a valid JSONL record.
+            for line in path.read_text(encoding="utf-8").split("\n"):
                 line = line.strip()
                 if not line:
                     continue
@@ -61,7 +64,7 @@ def _iter_texts(args: argparse.Namespace):
                 if text and text.strip():
                     yield text.strip()
         else:
-            for line in path.read_text(encoding="utf-8").splitlines():
+            for line in path.read_text(encoding="utf-8").split("\n"):
                 line = line.strip()
                 if line:
                     yield line

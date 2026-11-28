@@ -50,7 +50,7 @@ def _iter_input_docs(args: argparse.Namespace):
     files = [path] if path.is_file() else sorted(path.glob("*.txt"))
     count = 0
     for fp in files:
-        for line in fp.read_text(encoding="utf-8").splitlines():
+        for line in fp.read_text(encoding="utf-8").split("\n"):
             line = line.strip()
             if line:
                 yield line
@@ -125,7 +125,7 @@ def _load_docs(args: argparse.Namespace) -> list[tuple[str, str]]:
     path = Path(args.input)
     if path.suffix == ".jsonl":
         docs: list[tuple[str, str]] = []
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in path.read_text(encoding="utf-8").split("\n"):
             line = line.strip()
             if not line:
                 continue
