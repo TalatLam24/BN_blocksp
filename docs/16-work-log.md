@@ -176,3 +176,17 @@
 - **Broke / uncertain:** tokenizer artifacts under `data/processed/tokenizer/` are currently gitignored; we may add a tracked config/hash copy in `configs/tokenizer/` later. Candidate B still needs real Bangla grapheme/pretokenizer design.
 - **Decision needed:** none right now (M2-D1..D12 already approved).
 - **Next:** WP1 download/manifest scaffolding, then run tokenizer pilot on a small real Bangla sample (once we pin a subset) and freeze the tokenizer with hash.
+
+## 2026-11-28 — WP1 download/manifest scaffolding added
+
+- **Milestone:** M2 (corpus/tokenizer), WP1 download plumbing.
+- **Done:**
+  - Implemented `src/data/download.py`: `DatasetSpec`, JSON spec loading, HF metadata dry-run, split listing, streaming subset download with checksum/log.
+  - Implemented `scripts/download_data.py`: default dry-run, `--download` opt-in, `--subset` selection, `--max-rows` cap, HF token via `HF_TOKEN`.
+  - Created `configs/data/datasets.json` with eval / bangla_pretrain / long_docs / english_control specs and subset-only notes.
+  - Added `tests/test_download.py` (spec loading + defaults).
+  - Verified `--subset eval` dry-run lists real HF splits: boolq_bn `[train, validation, test]`; commonsenseqa_bn `[train, validation]`; piqa_bn `[train, validation]`.
+- **Evidence:** `pytest tests -q` → 21 passed; `python scripts/download_data.py --subset eval` prints metadata for all 3 eval sets.
+- **Broke / uncertain:** `total_gib` is 0 for some repos in dry-run because HF sibling metadata is sparse; use actual download size+sha256 once downloaded. Actual download requires concrete `split` values (noted in config notes).
+- **Decision needed:** none right now. Before real downloads, pin C4 subsample rule and confirm eval splits.
+- **Next:** actual small eval download (when ready), then tokenizer pilot on a real small Bangla sample and freeze.

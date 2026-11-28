@@ -1,0 +1,70 @@
+{
+  "eval": [
+    {
+      "key": "boolq_bn",
+      "repo": "hishab/boolq_bn",
+      "config": null,
+      "split": null,
+      "role": "short-context eval",
+      "license": "MIT",
+      "max_rows": null,
+      "notes": "Confirm split from dry-run before downloading."
+    },
+    {
+      "key": "commonsenseqa_bn",
+      "repo": "hishab/commonsenseqa-bn",
+      "config": null,
+      "split": null,
+      "role": "short-context eval",
+      "license": "MIT",
+      "max_rows": null,
+      "notes": "Confirm split from dry-run before downloading."
+    },
+    {
+      "key": "piqa_bn",
+      "repo": "hishab/piqa-bn",
+      "config": null,
+      "split": null,
+      "role": "short-context eval",
+      "license": "MIT",
+      "max_rows": null,
+      "notes": "Confirm split from dry-run before downloading."
+    }
+  ],
+  "bangla_pretrain": [
+    {
+      "key": "indiccorp_ben_beng",
+      "repo": "ai4bharat/IndicCorpV2",
+      "config": "ben_Beng",
+      "split": "train",
+      "role": "primary pretraining",
+      "license": "CC-0",
+      "max_rows": null,
+      "notes": "Subset-only. Record HF revision and actual row/token count after download."
+    }
+  ],
+  "long_docs": [
+    {
+      "key": "vacaspati",
+      "repo": "Vacaspati/Vacaspati",
+      "config": null,
+      "split": "train",
+      "role": "long-document complement",
+      "license": "MIT",
+      "max_rows": null,
+      "notes": "Gated. Requires HF_TOKEN / huggingface-cli login. Record acceptance evidence at download."
+    }
+  ],
+  "english_control": [
+    {
+      "key": "c4_en_subsample",
+      "repo": "allenai/c4",
+      "config": "en",
+      "split": "train",
+      "role": "matched English control",
+      "license": "ODC-BY",
+      "max_rows": null,
+      "notes": "NEVER full C4 en (~326 GB). Pin a matched subsample rule/count before actual download."
+    }
+  ]
+}
