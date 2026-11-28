@@ -230,19 +230,54 @@ Do **not** run a manual "download the whole thing" command for C4 or multilingua
 
 ---
 
-## 6. Running the home smoke test (rehearsal) **[PENDING]**
+## 6. Running the home smoke test (rehearsal) **[READY — CPU smoke done; GPU smoke still to run]**
 
-Before you do real lab training, you will rehearse the entire workflow at home on the GTX 1660 with a tiny run. This section is a placeholder until that smoke test is built. The purpose is to prove, on a small scale, that you can:
+Before you do real lab training, rehearse the training plumbing with a tiny synthetic-data run. This is **not** a scientific run and **not** a real-data run. It uses random token IDs only.
 
-1. start a run,
-2. see healthy logs,
-3. save a checkpoint,
-4. stop,
-5. resume from that checkpoint,
-6. log the result,
-7. commit and push.
+**Detailed report:** `docs/18-smoke-test-report.md` (what was built, exact config, results, what it proves/does not prove).
 
-Do not skip the smoke test. It is a fraction of the time of a real run and it catches environment problems before they cost you a lab day.
+### 6.1 What the smoke test proves
+
+- training loop runs (forward, loss, backward, optimizer step, scheduler step);
+- checkpoint save writes an atomic checkpoint + SHA-256 sidecar;
+- resume loads model/optimizer/scheduler/step/RNG and continues from the right step;
+- resumed trajectory matches the continuous trajectory in the controlled smoke case.
+
+### 6.2 Run it
+
+From repo root, with `.venv` active:
+
+```powershell
+# Dense, CPU
+.\.venv\Scripts\python.exe scripts\smoke_test.py
+
+# Block-sparse, CPU
+.\.venv\Scripts\python.exe scripts\smoke_test.py --attention block_sparse
+
+# GPU (GTX 1660 / RTX 3060) — run this before trusting lab CUDA training
+.\.venv\Scripts\python.exe scripts\smoke_test.py --cuda
+.\.venv\Scripts\python.exe scripts\smoke_test.py --attention block_sparse --cuda
+```
+
+Expected final lines:
+
+```text
+continuous final loss: ...
+resumed final loss:    ...
+PASS: resume reproduced the continuous trajectory.
+```
+
+If you see `FAIL: resumed trajectory diverged...`, stop and record it — do not proceed to real training.
+
+### 6.3 Smoke config (SMOKE-ONLY, NOT FINAL)
+
+The smoke script uses a tiny `ModelConfig.small()`-style model (vocab 1000, d_model 64, 4 heads, 2 layers, seq_len 64, 40 steps, random tokens). **All optimization/training values are placeholders** until M6 decisions are frozen. Do not copy them into real experiment configs.
+
+### 6.4 Current status
+
+- CPU dense smoke: **PASS** (2026-11-28, home PC).
+- CPU block-sparse smoke: **PASS** (2026-11-28, home PC).
+- CUDA smoke: **NOT YET RUN** — run `--cuda` on the target GPU before first real lab training.
 
 ---
 

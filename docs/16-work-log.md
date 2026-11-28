@@ -121,4 +121,4 @@
 - **Evidence:** `pytest tests` → 12 passed; smoke test `PASS: resume reproduced the continuous trajectory` for both attention types.
 - **Broke / uncertain:** trainer is FP32-only; precision/optimization slots remain open for M6. Block-sparse forward is still the per-position reference (slow); M8 kernel work remains.
 - **Decision needed:** none.
-- **Next:** optionally run the smoke test on the GTX 1660 (`--cuda`), then M2 data/tokenizer work.
+- **Next:** optionally run the smoke test on the GTX 1660 (`--cuda`), then M2 data/tokenizer work. Documented in detail in `docs/18-smoke-test-report.md`.
