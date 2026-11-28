@@ -1,0 +1,19 @@
+# Normalize line endings for text files
+* text=auto
+
+# Markdown and source files are text
+*.md text
+*.py text
+*.yml text
+*.yaml text
+*.json text
+*.ps1 text
+
+# Binary files — never diff these
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pt binary
+*.bin binary
+*.parquet binary

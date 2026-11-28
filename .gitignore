@@ -1,0 +1,46 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Data — never commit datasets
+data/
+!data/README.md
+!data/manifest.md
+
+# Model weights — never commit checkpoints
+models/checkpoints/
+
+# Run artifacts
+experiments/
+!experiments/README.md
+runs/
+logs/
+*.log
+
+# Literature — PDFs and extracted text are large; notes are tracked
+literature/papers/
+literature/extracted/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Environment / secrets
+.env
+*.key

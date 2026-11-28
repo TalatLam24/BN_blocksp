@@ -1,0 +1,18 @@
+# Core ML stack
+# PyTorch and CUDA are installed separately per GPU; see docs/14-compute-and-hardware.md
+numpy
+datasets
+huggingface_hub
+tokenizers
+
+# Data processing
+pyarrow
+pandas
+pyyaml
+tqdm
+
+# Testing
+pytest
+
+# Optional: efficient attention kernels are pinned after M1 verification
+# (the exact triton/flash-attn versions depend on the GPU)
