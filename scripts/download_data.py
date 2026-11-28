@@ -60,7 +60,13 @@ def main() -> None:
             print(f"  configured_split={entry['configured_split']} available_splits={entry['available_splits']}")
             print(f"  role={entry['role']}")
             print(f"  license_spec={entry['license_spec']} license_card={entry['license_card']}")
-            print(f"  gated={entry['gated']} total_gib={entry['total_gib']} max_rows={entry['max_rows']}")
+            print(
+                f"  gated={entry['gated']} "
+                f"repo_total_gib={entry['repo_total_gib']} "
+                f"config_download_gib={entry['config_download_gib']} "
+                f"config_dataset_gib={entry['config_dataset_gib']} "
+                f"max_rows={entry['max_rows']}"
+            )
             print()
         return
 

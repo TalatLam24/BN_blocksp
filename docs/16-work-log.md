@@ -190,3 +190,17 @@
 - **Broke / uncertain:** `total_gib` is 0 for some repos in dry-run because HF sibling metadata is sparse; use actual download size+sha256 once downloaded. Actual download requires concrete `split` values (noted in config notes).
 - **Decision needed:** none right now. Before real downloads, pin C4 subsample rule and confirm eval splits.
 - **Next:** actual small eval download (when ready), then tokenizer pilot on a real small Bangla sample and freeze.
+
+## 2026-11-28 — WP1 downloader corrected + tiny eval download verified
+
+- **Milestone:** M2 (corpus/tokenizer), WP1 download plumbing.
+- **Done:**
+  - Corrected IndicCorpV2 spec: language is a **split** `ben_Beng`, config is `indiccorp_v2` (not `config=ben_Beng`). Updated `configs/data/datasets.json` and `data/manifest.md`.
+  - Fixed dry-run size reporting: now shows `repo_total_gib` plus per-config `config_download_gib` / `config_dataset_gib` (C4 en correctly shows ~304 GiB download, not the whole 12.8 TiB repo).
+  - Set concrete eval splits: boolq_bn `test`, commonsenseqa-bn `validation`, piqa-bn `validation`.
+  - Set C4 pilot cap `max_rows=100000` and explicit never-full note.
+  - Verified actual download path with `--subset eval --download --max-rows 20` → wrote 3 JSONL files + `data/raw/download_log.json`.
+- **Evidence:** `pytest tests -q` → 21 passed; tiny eval download completed for all 3 sets.
+- **Broke / uncertain:** `IndicCorpV2` config-level size is not exposed by HF metadata (`config_download_gib=None`), so size must be recorded after real download. Gated VĀCASPATI requires HF_TOKEN.
+- **Decision needed:** before real pretraining download, pin IndicCorp revision/subset and C4 matched subsample rule.
+- **Next:** WP2 cleaning/segmentation scaffold, or run tokenizer pilot on a small real eval/IndicCorp sample.

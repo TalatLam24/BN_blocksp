@@ -73,14 +73,31 @@ def list_splits(repo: str, config: str | None, token: str | None = None) -> list
     return datasets.get_dataset_split_names(repo, config, token=token)
 
 
+def config_size(repo: str, config: str | None, token: str | None = None) -> dict[str, int | None]:
+    """Best-effort per-config download/dataset size, without downloading rows."""
+    try:
+        info = datasets.get_dataset_config_info(repo, config, token=token)
+        return {
+            "download_size": getattr(info, "download_size", None),
+            "dataset_size": getattr(info, "dataset_size", None),
+        }
+    except Exception:
+        return {"download_size": None, "dataset_size": None}
+
+
 def dry_run(specs: Iterable[DatasetSpec], token: str | None = None) -> list[dict[str, Any]]:
     report = []
     for spec in specs:
         info = repo_info(spec.repo, token=token)
+        sizes = config_size(spec.repo, spec.config, token=token)
         try:
             splits = list_splits(spec.repo, spec.config, token=token)
         except Exception as exc:  # metadata is best-effort; do not block a dry-run
             splits = [f"<split listing failed: {exc}>"]
+
+        repo_total_gib = round(info["total_bytes"] / (1024**3), 2) if info["total_bytes"] else 0.0
+        download_gib = round(sizes["download_size"] / (1024**3), 2) if sizes["download_size"] else None
+        dataset_gib = round(sizes["dataset_size"] / (1024**3), 2) if sizes["dataset_size"] else None
 
         entry = {
             "key": spec.key,
@@ -92,8 +109,9 @@ def dry_run(specs: Iterable[DatasetSpec], token: str | None = None) -> list[dict
             "license_spec": spec.license,
             "license_card": info["license"],
             "gated": info["gated"],
-            "total_bytes": info["total_bytes"],
-            "total_gib": round(info["total_bytes"] / (1024**3), 2) if info["total_bytes"] else 0.0,
+            "repo_total_gib": repo_total_gib,
+            "config_download_gib": download_gib,
+            "config_dataset_gib": dataset_gib,
             "max_rows": spec.max_rows,
         }
         report.append(entry)
