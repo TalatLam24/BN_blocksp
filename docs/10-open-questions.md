@@ -614,7 +614,7 @@ These are working assumptions currently used to keep planning moving. **None is 
 #### Q-32 — Model architecture configuration
 
 - **Priority:** P0
-- **Status:** OPEN
+- **Status:** RESOLVED (D-55, 2026-11-28)
 - **Blocks:** M3, M6
 - **Question:** What exact architecture (layers, width, heads, FFN, norms, position encoding, tied embeddings, MHA/GQA) produces the 30M and 125M models?
 - **Why it matters:** The parameter count, memory, throughput, and comparability all depend on it. The record contains no configuration.

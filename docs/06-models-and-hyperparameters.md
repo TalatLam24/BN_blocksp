@@ -18,28 +18,32 @@ A blank here means **"not decided"**, not "use the default." Before the first ma
 | Top-k `k` | 3 total (own + 2 history) | 🧪 WORKING; verify against MoBA code (Q-23) |
 | Context length | 8,192 | 🧪 WORKING (D-15) |
 | Training tokens | 2–4B per model | 🧪 WORKING (D-17) |
-| Position encoding | RoPE (candidate, not decided) | 💡 AI SUGGESTION (Q-32) |
-| Architecture family | Llama-style decoder (candidate) | 💡 AI SUGGESTION (Q-32) |
+| Architecture family | Llama-style decoder | 🧭 DECIDED (D-55) |
+| Position encoding | RoPE (θ=10,000) | 🧭 DECIDED (D-55) |
+| Attention variant | MHA (no GQA) | 🧭 DECIDED (D-55) |
+| Tied embeddings | yes | 🧭 DECIDED (D-55) |
+| Normalization | RMSNorm, pre-norm | 🧭 DECIDED (D-55) |
+| FFN activation | SwiGLU | 🧭 DECIDED (D-55) |
+| Bias | no | 🧭 DECIDED (D-55) |
+| Dropout | 0.0 | 🧭 DECIDED (D-55) |
 
-## 3. Open slots — architecture
+## 3. Decided configuration (D-55)
+
+| Slot | 30M model | 125M model |
+|---|---|---|
+| Vocabulary `V` | 32,000 | 32,000 |
+| Width `d_model` | 512 | 768 |
+| Heads `H` (`d_head=64`) | 8 | 12 |
+| Layers `L` | 6 | 14 |
+| FFN hidden `d_ff` | 1,024 | 2,048 |
+| **Exact parameters** | **32,118,784** | **123,687,936** |
+
+Remaining open slots (not yet decided — do not fill silently):
 
 | Slot | Options | Status |
 |---|---|---|
-| Layers `L` | integer | ❓ OPEN |
-| Width `d_model` | integer | ❓ OPEN |
-| Heads `H` | integer | ❓ OPEN |
-| Attention variant | MHA / GQA / MQA | ❓ OPEN |
-| FFN hidden `d_ff` | integer / multiplier | ❓ OPEN |
-| FFN activation | SwiGLU / GELU / ReLU | ❓ OPEN |
-| Normalization | RMSNorm / LayerNorm | ❓ OPEN |
-| Norm placement | pre-norm / post-norm | ❓ OPEN |
-| Bias | yes / no | ❓ OPEN |
-| Tied embeddings | yes / no | ❓ OPEN (strongly affects 30M budget) |
-| RoPE theta | numeric | ❓ OPEN |
-| Dropout | numeric | ❓ OPEN |
-| Vocabulary `V` | ~32K proposed | ❓ OPEN (Q-33) |
-| Special tokens | BOS/EOS/PAD/UNK | ❓ OPEN |
-| Precision | BF16 / FP16 / FP32 | ❓ OPEN (RTX 3060 supports BF16; GTX 1660 does not) |
+| Special tokens | BOS/EOS/PAD/UNK | ❓ OPEN (set with tokenizer, Q-33) |
+| Precision | BF16 / FP16 / FP32 | ❓ OPEN (RTX 3060 BF16; GTX 1660 FP16/FP32) |
 | Gradient checkpointing | on / off | ❓ OPEN (likely needed at 8K/12 GB) |
 | Flash-attention kernel | version | ❓ OPEN (must test on both GPUs) |
 

@@ -97,6 +97,7 @@ This file is the **source of truth for decision status**. If any other document 
 | D-52 | Home PC environment: Python 3.12.3 venv, torch 2.6.0+cu124, CUDA verified on GTX 1660 | LOCKED (verified) | 2026-11-28 | Student instruction + live check |
 | D-53 | requirements.txt frozen to exact versions (pip freeze) | LOCKED (process) | 2026-11-28 | Assistant action |
 | D-54 | First implementation target: M1 environment (home) + M3 correctness-tested dense/block-sparse core before any training | WORKING | 2026-11-28 | Assistant plan, accepted |
+| D-55 | Model architecture decided: Llama-style decoder; 30M=512/8/6/1024, 125M=768/12/14/2048; tied emb, SwiGLU, RMSNorm, RoPE, MHA | LOCKED (architecture) | 2026-11-28 | Student delegated to assistant; computed exactly |
 
 ---
 
@@ -763,6 +764,25 @@ This file is the **source of truth for decision status**. If any other document 
 - **Alternatives considered:** Start with M2 data/tokenizer; start with M1 calibration only. Both are deferred or run in parallel, not first.
 - **Consequences:** Architecture slots are still OPEN, so the transformer must be parameterized (config-driven), not hard-coded, until D-55+ fills the config.
 - **Supersedes:** —
+- **Superseded by:** —
+
+### D-55 — Model architecture configuration
+
+- **Status:** LOCKED (architecture). The remaining open slots are special tokens, precision, gradient checkpointing, and the flash-attention kernel (all listed in `06-models-and-hyperparameters.md`).
+- **Date:** 2026-11-28.
+- **Source:** Student delegated the choice ("analyze and pick the numbers"); assistant computed exact counts.
+- **Decision:**
+  - Architecture family: Llama-style decoder-only transformer (RMSNorm pre-norm, SwiGLU, RoPE θ=10,000, no bias, tied embeddings, MHA with `d_head=64`).
+  - **30M:** `V=32,000`, `d_model=512`, `H=8`, `L=6`, `d_ff=1,024` → **32,118,784 params**.
+  - **125M:** `V=32,000`, `d_model=768`, `H=12`, `L=14`, `d_ff=2,048` → **123,687,936 params**.
+- **Why:** Matches the MoBA/NSA lineage (Llama-style), mature tooling, supports RoPE/YaRN extension. Tied embeddings are mandatory or the 32K vocab dominates the 30M budget. MHA over GQA for simplicity at this scale. Exact counts were computed, not estimated.
+- **Alternatives considered:** GPT-2-style (rejected — no RoPE); GQA/MQA (rejected — optimization not needed here); different widths/depths (rejected in favor of the clean `d_head=64` scaling).
+- **Consequences:**
+  - Both sizes use `d_head=64`, giving a clean scaling story.
+  - The exact parameter counts are 32.12M and 123.69M, within ±7% of the nominal labels. Cross-arm matching uses these exact counts, not the labels.
+  - The `V=32,000` value is still coupled to the tokenizer decision (Q-33); if the trained tokenizer's vocab differs, the embedding count and therefore the exact total shift. The config hash captures this.
+  - The 125M config must still pass the 8K memory test on the RTX 3060 (Q-51).
+- **Supersedes:** Q-32 open status (architecture now decided); the illustrative arithmetic in `06-models-and-hyperparameters.md` §6.
 - **Superseded by:** —
 
 ---
