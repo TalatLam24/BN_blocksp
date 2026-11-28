@@ -76,3 +76,20 @@
 - **Broke / uncertain:** training/eval scripts and exact commands are still skeletons; runbook marks them **[PENDING]** until M3 code exists.
 - **Decision needed:** none.
 - **Next:** implement M3 core — `transformer.py`, `block_sparse.py`, `blocks.py`, correctness tests T1/T2/T8/T9.
+
+## 2026-11-28 — M3 core implemented, tests pass
+
+- **Milestone:** M3 (implementation + correctness, first tranche).
+- **Done:**
+  - Wrote `src/model/config.py` (dataclass, exact `param_count`, `small`/`m30`/`m125` presets).
+  - Wrote `src/model/components.py` (RMSNorm, RoPE helpers).
+  - Wrote `src/model/transformer.py` (dense attention, SwiGLU FFN, TransformerBlock, Transformer; config-driven dense/block-sparse).
+  - Wrote `src/model/block_sparse.py` (MoBA-style reference: mean-Key gate, top-k, own-block, causal, exact attention, force-all switch).
+  - Wrote `src/model/blocks.py` (ruler_cut + aligned_blocks).
+  - Wrote tests: T1 (dense equivalence), T3 (renormalization finite), T2 (causality dense + sparse), T8 (aligned invariants), T9 (ruler invariants), parameter-count exactness.
+  - **All 8 tests pass** (pytest, 10.5 s).
+  - Corrected exact param counts: 30M = **32,119,296**, 125M = **123,688,704** (now include final RMSNorm; previous figures were short by one norm).
+- **Evidence:** `pytest tests` → 8 passed; `Transformer.num_params() == ModelConfig.param_count()` for both sizes.
+- **Broke / uncertain:** block-sparse forward is a correctness-first reference (per-position loop); performance kernel work deferred to M8. T3 is currently a "finite + shape" check, not the full manual-gather comparison.
+- **Decision needed:** none right now.
+- **Next:** strengthen T3 with explicit manual-gather comparison, add T4/T5 (own-block inclusion, gradient flow), then the home smoke test.

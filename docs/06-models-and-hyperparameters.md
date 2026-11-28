@@ -36,7 +36,7 @@ A blank here means **"not decided"**, not "use the default." Before the first ma
 | Heads `H` (`d_head=64`) | 8 | 12 |
 | Layers `L` | 6 | 14 |
 | FFN hidden `d_ff` | 1,024 | 2,048 |
-| **Exact parameters** | **32,118,784** | **123,687,936** |
+| **Exact parameters** | **32,119,296** | **123,688,704** |
 
 Remaining open slots (not yet decided — do not fill silently):
 

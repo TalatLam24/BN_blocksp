@@ -776,8 +776,8 @@ This file is the **source of truth for decision status**. If any other document 
 - **Source:** Student delegated the choice ("analyze and pick the numbers"); assistant computed exact counts.
 - **Decision:**
   - Architecture family: Llama-style decoder-only transformer (RMSNorm pre-norm, SwiGLU, RoPE θ=10,000, no bias, tied embeddings, MHA with `d_head=64`).
-  - **30M:** `V=32,000`, `d_model=512`, `H=8`, `L=6`, `d_ff=1,024` → **32,118,784 params**.
-  - **125M:** `V=32,000`, `d_model=768`, `H=12`, `L=14`, `d_ff=2,048` → **123,687,936 params**.
+  - **30M:** `V=32,000`, `d_model=512`, `H=8`, `L=6`, `d_ff=1,024` → **32,119,296 params** (formula + instantiated count verified).
+  - **125M:** `V=32,000`, `d_model=768`, `H=12`, `L=14`, `d_ff=2,048` → **123,688,704 params** (formula + instantiated count verified).
 - **Why:** Matches the MoBA/NSA lineage (Llama-style), mature tooling, supports RoPE/YaRN extension. Tied embeddings are mandatory or the 32K vocab dominates the 30M budget. MHA over GQA for simplicity at this scale. Exact counts were computed, not estimated.
 - **Alternatives considered:** GPT-2-style (rejected — no RoPE); GQA/MQA (rejected — optimization not needed here); different widths/depths (rejected in favor of the clean `d_head=64` scaling).
 - **Consequences:**
