@@ -1,0 +1,151 @@
+"""Bangla BPE tokenizer training, save/load, round-trip, and fertility.
+
+The first working candidate is a byte-level BPE with byte fallback. It is
+chosen because it round-trips text exactly, which the plan's T10 gate
+requires. A second grapheme-aware candidate is deliberately deferred until we
+have real Bangla text to design and validate its pretokenizer/decoder.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable
+
+from tokenizers import Tokenizer, decoders, models, normalizers, pre_tokenizers, trainers
+
+SPECIAL_TOKENS: list[tuple[str, int]] = [
+    ("<pad>", 0),
+    ("<bos>", 1),
+    ("<eos>", 2),
+    ("<unk>", 3),
+]
+
+
+def _special_names() -> list[str]:
+    return [name for name, _ in SPECIAL_TOKENS]
+
+
+def make_byte_level_bpe(vocab_size: int) -> tuple[Tokenizer, trainers.BpeTrainer]:
+    """Build a byte-level BPE tokenizer + trainer with NFC normalization."""
+    tokenizer = Tokenizer(models.BPE(unk_token="<unk>", byte_fallback=True))
+    tokenizer.normalizer = normalizers.Sequence([normalizers.NFC()])
+    tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tokenizer.decoder = decoders.ByteLevel()
+
+    trainer = trainers.BpeTrainer(
+        vocab_size=vocab_size,
+        special_tokens=_special_names(),
+        min_frequency=1,
+    )
+    return tokenizer, trainer
+
+
+def train_tokenizer(
+    tokenizer: Tokenizer,
+    trainer: trainers.BpeTrainer,
+    texts: Iterable[str],
+) -> Tokenizer:
+    tokenizer.train_from_iterator(texts, trainer=trainer)
+    return tokenizer
+
+
+def encode(tokenizer: Tokenizer, text: str) -> list[int]:
+    return tokenizer.encode(text).ids
+
+
+def decode(tokenizer: Tokenizer, ids: list[int]) -> str:
+    return tokenizer.decode(ids)
+
+
+def roundtrip_equal(tokenizer: Tokenizer, text: str) -> bool:
+    """Round-trip against NFC-normalized text (the tokenizer's normalization)."""
+    return decode(tokenizer, encode(tokenizer, text)) == unicodedata.normalize("NFC", text)
+
+
+def roundtrip_score(tokenizer: Tokenizer, texts: Iterable[str]) -> float:
+    texts = list(texts)
+    if not texts:
+        return 1.0
+    return sum(roundtrip_equal(tokenizer, t) for t in texts) / len(texts)
+
+
+def _count_sentences(text: str) -> int:
+    parts = [p for p in re.split(r"[।.!?]", text) if p.strip()]
+    return len(parts) or 1
+
+
+def compute_fertility(tokenizer: Tokenizer, texts: Iterable[str]) -> dict:
+    """Compute tokens per char / word / sentence.
+
+    "Word" here means whitespace-delimited token; "sentence" means a span
+    split on danda and common sentence-ending punctuation. This convention is
+    documented per Q-29 and refined once the real corpus is available.
+    """
+    texts = list(texts)
+    total_chars = sum(len(t) for t in texts)
+    total_words = sum(len(t.split()) for t in texts)
+    total_sentences = sum(_count_sentences(t) for t in texts)
+    total_tokens = sum(len(encode(tokenizer, t)) for t in texts)
+
+    return {
+        "docs": len(texts),
+        "total_chars": total_chars,
+        "total_words": total_words,
+        "total_sentences": total_sentences,
+        "total_tokens": total_tokens,
+        "tokens_per_char": total_tokens / total_chars if total_chars else 0.0,
+        "tokens_per_word": total_tokens / total_words if total_words else 0.0,
+        "tokens_per_sentence": total_tokens / total_sentences if total_sentences else 0.0,
+    }
+
+
+def _texts_hash(texts: Iterable[str]) -> str:
+    h = hashlib.sha256()
+    for text in texts:
+        h.update(text.encode("utf-8"))
+        h.update(b"\x00")
+    return h.hexdigest()
+
+
+@dataclass
+class FreezeConfig:
+    candidate: str
+    vocab_size: int
+    special_tokens: list[tuple[str, int]]
+    texts_hash: str
+    roundtrip_score: float
+    fertility: dict
+
+    def to_dict(self) -> dict:
+        return {
+            "candidate": self.candidate,
+            "vocab_size": self.vocab_size,
+            "special_tokens": self.special_tokens,
+            "texts_hash": self.texts_hash,
+            "roundtrip_score": self.roundtrip_score,
+            "fertility": self.fertility,
+        }
+
+    def hash(self) -> str:
+        payload = json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False).encode("utf-8")
+        return hashlib.sha256(payload).hexdigest()
+
+
+def save_tokenizer(tokenizer: Tokenizer, config: FreezeConfig, out_dir: str | Path) -> Path:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    tokenizer_path = out_dir / "tokenizer.json"
+    tokenizer.save(str(tokenizer_path))
+
+    config_path = out_dir / "config.json"
+    config_path.write_text(
+        json.dumps(config.to_dict(), indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return tokenizer_path

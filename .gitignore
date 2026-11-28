@@ -16,9 +16,9 @@ dist/
 *.ipynb
 
 # Data — never commit datasets
-data/
-!data/README.md
-!data/manifest.md
+/data/
+!/data/README.md
+!/data/manifest.md
 
 # Model weights — never commit checkpoints
 models/checkpoints/

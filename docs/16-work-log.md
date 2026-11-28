@@ -161,3 +161,18 @@
 - **Broke / uncertain:** none. T6 is still CPU/FP32 determinism; GPU/mixed-precision determinism and crash-during-checkpoint fault injection remain separate future gates.
 - **Decision needed:** none.
 - **Next:** plan M2 (tokenizer pilot + data pipeline); first decision is tokenizer approach (Q-33).
+
+## 2026-11-28 — M2 plan approved; WP6 tokenizer scaffold + T10 started
+
+- **Milestone:** M2 (corpus/tokenizer), WP6 tokenizer pilot scaffold.
+- **Done:**
+  - Drafted and got approval for `docs/19-m2-data-tokenizer-plan.md` (M2-D1..D12 proposed, approved as-is).
+  - Implemented `src/data/tokenizer.py`: ByteLevel BPE with byte fallback + NFC, special tokens `<pad>/<bos>/<eos>/<unk>`, round-trip/fertility helpers, save/load + config hash shape.
+  - Implemented `scripts/train_tokenizer.py` CLI with `--synthetic` (no download) and `--corpus` modes.
+  - Wrote real T10 tests in `tests/test_tokenizer.py` (round-trip, special IDs, fertility).
+  - **Fixed a .gitignore bug:** `data/` was matching `src/data/` too, so the whole `src/data` package was untracked. Anchored to `/data/`. This also recovers the previously-uncommitted `src/data/*.py` skeletons.
+  - **Noted candidate B deferral:** word/punctuation-split BPE candidates do not round-trip exactly in `tokenizers` 0.23, so the first working candidate is ByteLevel BPE; a grapheme-aware second candidate is deferred until real Bangla text lets us design/validate it.
+- **Evidence:** `pytest tests -q` → 19 passed; `python scripts/train_tokenizer.py --synthetic --vocab-size 500` → roundtrip_score=1.0000, fertility tokens_per_char=0.483 / word=2.900 / sentence=14.500 on synthetic sample.
+- **Broke / uncertain:** tokenizer artifacts under `data/processed/tokenizer/` are currently gitignored; we may add a tracked config/hash copy in `configs/tokenizer/` later. Candidate B still needs real Bangla grapheme/pretokenizer design.
+- **Decision needed:** none right now (M2-D1..D12 already approved).
+- **Next:** WP1 download/manifest scaffolding, then run tokenizer pilot on a small real Bangla sample (once we pin a subset) and freeze the tokenizer with hash.
