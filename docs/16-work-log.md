@@ -106,3 +106,19 @@
 - **Broke / uncertain:** block-sparse forward is still a correctness-first per-position reference; performance kernel work remains M8.
 - **Decision needed:** none.
 - **Next:** home smoke test — tiny config, a few training steps, checkpoint/resume rehearsal on the GTX 1660.
+
+## 2026-11-28 — Training loop, checkpoint/resume, smoke test
+
+- **Milestone:** M3 (training harness) + T13 (baseline sanity) + T6 rehearsal.
+- **Done:**
+  - Wrote `src/training/config.py` (TrainingConfig with hash).
+  - Wrote `src/training/checkpoint.py` (atomic save + SHA-256 sidecar + verify-on-load).
+  - Wrote `src/training/trainer.py` (AdamW + cosine warmup, causal LM loss, grad clip, save/resume including optimizer/scheduler/RNG state).
+  - Wrote `scripts/train.py` and `scripts/smoke_test.py`.
+  - **Found and fixed an initialization bug:** default `nn.Embedding` init gave initial loss ~62 instead of ln(vocab) ~6.9. Added Llama-style `N(0, 0.02)` init; initial loss now ≈ ln(vocab). Added T13 test.
+  - Smoke test passes for dense and sparse on CPU: resume reproduces the continuous trajectory exactly.
+  - **All 12 tests pass.**
+- **Evidence:** `pytest tests` → 12 passed; smoke test `PASS: resume reproduced the continuous trajectory` for both attention types.
+- **Broke / uncertain:** trainer is FP32-only; precision/optimization slots remain open for M6. Block-sparse forward is still the per-position reference (slow); M8 kernel work remains.
+- **Decision needed:** none.
+- **Next:** optionally run the smoke test on the GTX 1660 (`--cuda`), then M2 data/tokenizer work.

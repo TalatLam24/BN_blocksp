@@ -116,6 +116,18 @@ class Transformer(nn.Module):
         self.lm_head = None if config.tie_embeddings else nn.Linear(
             config.d_model, config.vocab_size, bias=False
         )
+        self._init_weights()
+
+    def _init_weights(self) -> None:
+        # Llama-style: small embeddings/projections keep the initial logits
+        # small, so initial loss starts near ln(vocab) instead of overconfident.
+        torch.nn.init.normal_(self.tok_emb.weight, mean=0.0, std=0.02)
+        for layer in self.layers:
+            for module in layer.modules():
+                if isinstance(module, nn.Linear):
+                    torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
+        if self.lm_head is not None:
+            torch.nn.init.normal_(self.lm_head.weight, mean=0.0, std=0.02)
 
     def forward(
         self,

@@ -1,1 +1,165 @@
-﻿"""Training loop, checkpoint/resume, logging."""
+﻿"""Minimal training loop with checkpoint/resume.
+
+Reference implementation for the smoke test and later the M3 training harness.
+It is deliberately simple: FP32 only, synthetic token stream, no data loading
+machinery yet. The real data pipeline plugs in during M2.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from .checkpoint import atomic_load, atomic_save
+from .config import TrainingConfig
+
+
+class RandomTokenData:
+    """Deterministic synthetic token stream for smoke tests (no dataset needed)."""
+
+    def __init__(
+        self,
+        vocab_size: int,
+        total_tokens: int,
+        seed: int,
+        batch_size: int,
+        seq_len: int,
+    ) -> None:
+        g = torch.Generator().manual_seed(seed)
+        self.tokens = torch.randint(0, vocab_size, (total_tokens,), generator=g)
+        self.batch_size = batch_size
+        self.seq_len = seq_len
+
+    def batch_at_step(self, step: int) -> torch.Tensor:
+        start = step * self.batch_size * self.seq_len
+        x = self.tokens[start : start + self.batch_size * self.seq_len]
+        return x.view(self.batch_size, self.seq_len)
+
+
+class Trainer:
+    def __init__(
+        self,
+        model: nn.Module,
+        config: TrainingConfig,
+        device: str = "cpu",
+        run_dir: str = "experiments/runs/smoke",
+    ) -> None:
+        self.model = model.to(device)
+        self.config = config
+        self.device = device
+        self.run_dir = Path(run_dir)
+
+        self.optimizer = torch.optim.AdamW(
+            model.parameters(),
+            lr=config.learning_rate,
+            betas=config.betas,
+            weight_decay=config.weight_decay,
+        )
+        self.scheduler = torch.optim.lr_scheduler.LambdaLR(self.optimizer, self._lr_lambda)
+
+        self.step = 0
+        self.tokens_seen = 0
+        self.best_val_loss = float("inf")
+        self.last_loss = None
+
+    def _lr_lambda(self, step: int) -> float:
+        c = self.config
+        if c.warmup_steps > 0 and step < c.warmup_steps:
+            return (step + 1) / c.warmup_steps
+        progress = (step - c.warmup_steps) / max(1, c.total_steps - c.warmup_steps)
+        return 0.5 * (1.0 + math.cos(math.pi * progress))
+
+    def train(
+        self,
+        data: RandomTokenData,
+        start_step: int = 0,
+        total_steps: int | None = None,
+    ) -> int:
+        total = self.config.total_steps if total_steps is None else total_steps
+        for s in range(start_step, total):
+            x = data.batch_at_step(s).to(self.device)
+            loss = self._train_step(x)
+            self.step = s + 1
+            self.tokens_seen += x.numel()
+            self.last_loss = loss
+
+            if (s + 1) % self.config.log_interval == 0 or (s + 1) == total:
+                lr = self.scheduler.get_last_lr()[0]
+                print(
+                    f"step {self.step}/{total} loss={loss:.4f} "
+                    f"lr={lr:.6e} tokens={self.tokens_seen}"
+                )
+
+            if self.config.checkpoint_interval > 0 and (
+                s + 1
+            ) % self.config.checkpoint_interval == 0:
+                path = self.run_dir / "checkpoints" / f"step_{self.step:07d}.pt"
+                self.save(path)
+                print(f"  saved checkpoint {path}")
+
+        return self.step
+
+    def _train_step(self, x: torch.Tensor) -> float:
+        self.model.train()
+        self.optimizer.zero_grad()
+        logits = self.model(x)
+        # Causal LM: logits at position t predict token t+1.
+        loss = F.cross_entropy(
+            logits[:, :-1].reshape(-1, logits.size(-1)),
+            x[:, 1:].reshape(-1),
+        )
+        loss.backward()
+        if self.config.grad_clip > 0:
+            nn.utils.clip_grad_norm_(self.model.parameters(), self.config.grad_clip)
+        self.optimizer.step()
+        self.scheduler.step()
+        return loss.item()
+
+    def save(self, path: str | Path) -> None:
+        state = {
+            "format_version": 1,
+            "config": self.config.to_dict(),
+            "config_hash": self.config.hash(),
+            "model": self.model.state_dict(),
+            "optimizer": self.optimizer.state_dict(),
+            "scheduler": self.scheduler.state_dict(),
+            "step": self.step,
+            "tokens_seen": self.tokens_seen,
+            "best_val_loss": self.best_val_loss,
+            "last_loss": self.last_loss,
+            "rng": {
+                "torch": torch.get_rng_state(),
+                "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
+                "numpy": np.random.get_state(),
+                "random": random.getstate(),
+            },
+        }
+        atomic_save(state, path)
+
+    def load(self, path: str | Path) -> None:
+        state = atomic_load(path, map_location=self.device)
+        if state.get("config_hash") != self.config.hash():
+            raise RuntimeError(
+                "config hash mismatch: checkpoint was saved with a different config"
+            )
+
+        self.model.load_state_dict(state["model"])
+        self.optimizer.load_state_dict(state["optimizer"])
+        self.scheduler.load_state_dict(state["scheduler"])
+        self.step = state["step"]
+        self.tokens_seen = state["tokens_seen"]
+        self.best_val_loss = state["best_val_loss"]
+        self.last_loss = state.get("last_loss")
+
+        rng = state["rng"]
+        torch.set_rng_state(rng["torch"])
+        if torch.cuda.is_available() and rng.get("cuda"):
+            torch.cuda.set_rng_state_all(rng["cuda"])
+        np.random.set_state(rng["numpy"])
+        random.setstate(rng["random"])
