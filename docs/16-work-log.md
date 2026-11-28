@@ -149,3 +149,15 @@
 - **Broke / uncertain:** none. `log_interval` now controls persistent log lines only; the live bar is always shown.
 - **Decision needed:** none.
 - **Next:** commit this, then M2 data/tokenizer work.
+
+## 2026-11-28 — T13 overfit + T6 resume tests added
+
+- **Milestone:** M3 (correctness gates complete for the training loop).
+- **Done:**
+  - Added `test_tiny_overfit_reaches_near_zero` in `tests/test_baseline_sanity.py`: trains a 1-layer dense model on one fixed 2×16 batch for 500 steps; final loss reaches **3.6e-7** (threshold `< 0.05`). This proves the loop can learn, not just run.
+  - Added `tests/test_resume.py` (T6) for dense and block-sparse: continuous 30-step loss vs interrupt-at-15/resume-to-30 loss match within `1e-5`.
+  - Full suite now **15 passed** (was 12).
+- **Evidence:** `pytest tests -q` → 15 passed in 18.72s; overfit probe final loss `3.616e-07`.
+- **Broke / uncertain:** none. T6 is still CPU/FP32 determinism; GPU/mixed-precision determinism and crash-during-checkpoint fault injection remain separate future gates.
+- **Decision needed:** none.
+- **Next:** plan M2 (tokenizer pilot + data pipeline); first decision is tokenizer approach (Q-33).

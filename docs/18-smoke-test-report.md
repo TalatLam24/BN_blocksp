@@ -171,7 +171,34 @@ resumed final loss:    6.924755
 PASS: resume reproduced the continuous trajectory.
 ```
 
-### 5.4 Initial-loss sanity check (the bug we caught)
+### 5.4 GPU smoke tests (GTX 1660) — after the RNG fix
+
+Command:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\smoke_test.py --cuda
+.\.venv\Scripts\python.exe scripts\smoke_test.py --attention block_sparse --cuda
+```
+
+Result (key lines for dense; block-sparse is identical in outcome):
+
+```text
+smoke test device=cuda attention=dense
+  saved checkpoint ...\smoke_dense\checkpoints\step_0000020.pt
+step 40/40 loss=6.9248 lr=0.000000e+00 tokens=5120
+  saved checkpoint ...\smoke_dense\checkpoints\step_0000040.pt
+step 20/20 loss=6.9066 lr=1.500000e-04 tokens=2560
+  saved checkpoint ...\smoke_dense_resume\checkpoints\step_0000020.pt
+step 40/40 loss=6.9248 lr=0.000000e+00 tokens=5120
+  saved checkpoint ...\smoke_dense_resume\checkpoints\step_0000040.pt
+continuous final loss: 6.924755
+resumed final loss:    6.924755
+PASS: resume reproduced the continuous trajectory.
+```
+
+Both dense and block-sparse CUDA smoke tests **PASS**.
+
+### 5.5 Initial-loss sanity check (the bug we caught)
 
 Before the init fix, the same smoke model produced initial loss ~62 instead of ~6.9. After adding Llama-style `N(0, 0.02)` initialization in `Transformer._init_weights()`:
 
@@ -300,7 +327,7 @@ This did **not** invalidate the earlier smoke plumbing result, but it did mean t
 
 - **No real data.** Random token IDs only; tokenizer/data pipeline/packing/masking for real corpora are not exercised.
 - **No real training quality.** Loss going down a bit on random data means nothing about Bangla/English learning.
-- **No GPU evidence yet.** I ran CPU. `--cuda` exists but was not executed in this session.
+- **No long-run GPU evidence.** The CUDA smoke passed, but that is still a 40-step tiny-config run, not a real 8K training step.
 - **No long-run stability.** 40 steps is nothing; real runs are hours/days.
 - **No BF16/FP16/mixed precision.** Trainer is FP32-only.
 - **No validation/eval loop.** `best_val_loss` is stored but not computed from a validation set.

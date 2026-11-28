@@ -277,7 +277,8 @@ The smoke script uses a tiny `ModelConfig.small()`-style model (vocab 1000, d_mo
 
 - CPU dense smoke: **PASS** (2026-11-28, home PC).
 - CPU block-sparse smoke: **PASS** (2026-11-28, home PC).
-- CUDA smoke: **NOT YET RUN** — run `--cuda` on the target GPU before first real lab training.
+- CUDA dense smoke: **PASS** (2026-11-28, GTX 1660).
+- CUDA block-sparse smoke: **PASS** (2026-11-28, GTX 1660).
 
 ---
 
