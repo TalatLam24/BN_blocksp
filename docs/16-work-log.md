@@ -378,3 +378,18 @@
 - **Broke / uncertain:** CPU speed at 8K with the reference block-sparse path is ~121 s/step — unusable for real training on CPU. Expected; speed/memory is what lab calibration (T15, RTX 3060) and the M8 optimized kernel must fix. Do not draw speed conclusions from CPU.
 - **Decision needed:** none.
 - **Next:** validation loop + gradient accumulation; then mixed precision + gradient checkpointing; T7 masking; T14; 8K memory test.
+
+## 2026-11-29 — M3 validation loop + gradient accumulation
+
+- **Milestone:** M3 (training harness).
+- **Done:**
+  - `TrainingConfig` gained `grad_accum_steps`, `val_interval`, `val_steps`.
+  - `Trainer`: `_train_step` now accumulates `grad_accum_steps` micro-batches per optimizer step (loss averaged); `_validate` runs no-grad eval on val batches; `train(..., val_data=)` triggers validation every `val_interval` steps and tracks `best_val_loss`/`last_val_loss` (both saved in checkpoints).
+  - `scripts/train.py`: `--val-data-dir` flag; RandomTokenData sized for accumulation.
+  - Added `configs/training/val_probe.yaml` (seq_len 64, accum 2, val every 2 steps).
+  - Added `tests/test_validation.py` (3): accum equivalence with identical micro-batches (matches no-accum trajectory exactly when schedules align), validation updates best, no validation without val_data.
+  - Packed train/val at seq_len 64 (88,415 / 786 blocks) and ran the CLI end-to-end on real data: val step 2 loss=10.3919 (best), val step 4 loss=10.3921 (not improved).
+- **Evidence:** `pytest tests -q` → **71 passed**; val_probe run on real packed train/val data.
+- **Broke / uncertain:** accumulation equivalence only verified for identical micro-batches; real batches will differ (correct averaging still applies). Validation uses sequential first-N val blocks (no shuffle) — fine for now, shuffle/epoch logic comes with the real data pipeline polish.
+- **Decision needed:** none.
+- **Next:** BF16/FP16 mixed precision + gradient checkpointing; then T7 padding/masking; T14; 8K memory test.

@@ -68,6 +68,7 @@ class Trainer:
         self.tokens_seen = 0
         self.best_val_loss = float("inf")
         self.last_loss = None
+        self.last_val_loss = None
 
     def _lr_lambda(self, step: int) -> float:
         c = self.config
@@ -81,6 +82,7 @@ class Trainer:
         data: RandomTokenData,
         start_step: int = 0,
         total_steps: int | None = None,
+        val_data=None,
     ) -> int:
         total = self.config.total_steps if total_steps is None else total_steps
         tqdm.write(
@@ -96,11 +98,11 @@ class Trainer:
             unit="step",
         )
 
+        accum = max(1, self.config.grad_accum_steps)
         for s in pbar:
-            x = data.batch_at_step(s).to(self.device)
-            loss = self._train_step(x)
+            loss = self._train_step(data, s)
             self.step = s + 1
-            self.tokens_seen += x.numel()
+            self.tokens_seen += accum * self.config.batch_size * self.config.seq_len
             self.last_loss = loss
             lr = self.scheduler.get_last_lr()[0]
 
@@ -118,6 +120,19 @@ class Trainer:
                     f"lr={lr:.6e} tokens={self.tokens_seen}"
                 )
 
+            if val_data is not None and self.config.val_interval > 0 and (
+                (s + 1) % self.config.val_interval == 0 or (s + 1) == total
+            ):
+                vloss = self._validate(val_data, self.config.val_steps)
+                self.last_val_loss = vloss
+                improved = vloss < self.best_val_loss
+                if improved:
+                    self.best_val_loss = vloss
+                tqdm.write(
+                    f"  val step {self.step}: loss={vloss:.4f} "
+                    f"best={self.best_val_loss:.4f} improved={improved}"
+                )
+
             if self.config.checkpoint_interval > 0 and (
                 s + 1
             ) % self.config.checkpoint_interval == 0:
@@ -128,9 +143,8 @@ class Trainer:
         tqdm.write(f"training complete step={self.step}/{total} loss={self.last_loss:.4f}")
         return self.step
 
-    def _train_step(self, x: torch.Tensor) -> float:
+    def _forward_backward(self, x: torch.Tensor) -> float:
         self.model.train()
-        self.optimizer.zero_grad()
         logits = self.model(x)
         # Causal LM: logits at position t predict token t+1.
         loss = F.cross_entropy(
@@ -138,11 +152,37 @@ class Trainer:
             x[:, 1:].reshape(-1),
         )
         loss.backward()
+        return loss.item()
+
+    def _train_step(self, data, step: int) -> float:
+        """One optimizer step over grad_accum_steps micro-batches."""
+        accum = max(1, self.config.grad_accum_steps)
+        self.optimizer.zero_grad()
+        total_loss = 0.0
+        for m in range(accum):
+            x = data.batch_at_step(step * accum + m).to(self.device)
+            total_loss += self._forward_backward(x)
         if self.config.grad_clip > 0:
             nn.utils.clip_grad_norm_(self.model.parameters(), self.config.grad_clip)
         self.optimizer.step()
         self.scheduler.step()
-        return loss.item()
+        return total_loss / accum
+
+    def _validate(self, val_data, steps: int) -> float:
+        """Average validation loss over a few batches without touching grads."""
+        self.model.eval()
+        losses = []
+        with torch.no_grad():
+            for m in range(max(1, steps)):
+                x = val_data.batch_at_step(m).to(self.device)
+                logits = self.model(x)
+                loss = F.cross_entropy(
+                    logits[:, :-1].reshape(-1, logits.size(-1)),
+                    x[:, 1:].reshape(-1),
+                )
+                losses.append(loss.item())
+        self.model.train()
+        return sum(losses) / len(losses)
 
     def save(self, path: str | Path) -> None:
         state = {
@@ -156,6 +196,7 @@ class Trainer:
             "tokens_seen": self.tokens_seen,
             "best_val_loss": self.best_val_loss,
             "last_loss": self.last_loss,
+            "last_val_loss": self.last_val_loss,
             "rng": {
                 # Store CPU copies explicitly: torch.save may keep CUDA tensors,
                 # and torch.set_rng_state / numpy/random expect CPU-side state.
@@ -183,6 +224,7 @@ class Trainer:
         self.tokens_seen = state["tokens_seen"]
         self.best_val_loss = state["best_val_loss"]
         self.last_loss = state.get("last_loss")
+        self.last_val_loss = state.get("last_val_loss")
 
         rng = state["rng"]
         torch.set_rng_state(rng["torch"].cpu())

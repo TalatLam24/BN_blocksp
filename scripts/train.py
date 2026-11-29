@@ -51,6 +51,7 @@ def main() -> None:
     parser.add_argument("--checkpoint-interval", type=int, default=25)
     parser.add_argument("--run-dir", type=str, default="experiments/runs/smoke")
     parser.add_argument("--data-dir", type=str, default=None, help="packed data dir (manifest.json + blocks_*.bin) to train on instead of random tokens")
+    parser.add_argument("--val-data-dir", type=str, default=None, help="packed val data dir; validation runs every train_cfg.val_interval steps")
     parser.add_argument("--cuda", action="store_true")
     parser.add_argument("--resume", type=str, default=None, help="checkpoint path to resume from")
     args = parser.parse_args()
@@ -91,7 +92,12 @@ def main() -> None:
             raise SystemExit("packed data failed sha256 verification; do not train on corrupted data")
         print(f"training on packed data: {data.total_blocks} blocks from {args.data_dir}")
     else:
-        total_tokens = train_cfg.total_steps * train_cfg.batch_size * train_cfg.seq_len
+        total_tokens = (
+            train_cfg.total_steps
+            * max(1, train_cfg.grad_accum_steps)
+            * train_cfg.batch_size
+            * train_cfg.seq_len
+        )
         data = RandomTokenData(
             vocab_size=model_cfg.vocab_size,
             total_tokens=total_tokens,
@@ -99,6 +105,13 @@ def main() -> None:
             batch_size=train_cfg.batch_size,
             seq_len=train_cfg.seq_len,
         )
+
+    val_data = None
+    if args.val_data_dir:
+        val_data = ShardData(args.val_data_dir, batch_size=train_cfg.batch_size, seq_len=train_cfg.seq_len)
+        if not val_data.verify_hashes():
+            raise SystemExit("packed val data failed sha256 verification")
+        print(f"validation on packed data: {val_data.total_blocks} blocks from {args.val_data_dir}")
 
     trainer = Trainer(model, train_cfg, device=device, run_dir=args.run_dir)
 
@@ -108,7 +121,7 @@ def main() -> None:
         start_step = trainer.step
         print(f"resumed from {args.resume} at step {start_step}")
 
-    trainer.train(data, start_step=start_step)
+    trainer.train(data, start_step=start_step, val_data=val_data)
 
 
 if __name__ == "__main__":

@@ -25,6 +25,9 @@ class TrainingConfig:
     betas: tuple[float, float] = (0.9, 0.95)
     log_interval: int = 10
     checkpoint_interval: int = 25
+    grad_accum_steps: int = 1  # micro-batches per optimizer step
+    val_interval: int = 0  # steps between validation runs (0 = no validation)
+    val_steps: int = 5  # validation batches averaged per validation run
     precision: str = "fp32"  # only "fp32" is implemented so far
 
     def to_dict(self) -> dict:
