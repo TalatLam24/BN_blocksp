@@ -490,3 +490,71 @@ git push
 - After every home work session, the "Current lab task" block in `docs/16-work-log.md` and the **[READY]/[PENDING]** markers in this file are updated.
 - Before every lab day, `git pull` and read the top of `docs/16-work-log.md` first.
 - If a section here is wrong or confusing, write it down and fix it when you are home. Do not silently improvise a different procedure.
+
+---
+
+## 14. Lab calibration (T15) — 8K memory + speed on the RTX 3060 **[READY]**
+
+**Goal:** measure the real 30M model at seq_len 8192 on the lab GPU: steps/sec,
+tokens/sec, peak GPU memory. This is the go/no-go measurement for the six-run plan.
+
+**Do NOT run anything else during the measurement** (close Chrome/VSCode GPU
+processes if possible; the numbers must reflect the training process alone).
+
+### 14.1 From a freshly booted lab PC
+
+```powershell
+# 1. Open PowerShell and go to the repo (adjust path if yours differs)
+cd E:\Lam\BN_blocksp
+
+# 2. Pull the latest code (this brings scripts/lab_calibration.py and the calib config)
+git pull
+
+# 3. Activate the environment
+.\.venv\Scripts\Activate.ps1
+
+# 4. Confirm GPU and torch
+nvidia-smi
+python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+If step 4 does not show `True` and `NVIDIA GeForce RTX 3060`, STOP and report —
+do not continue.
+
+### 14.2 Quick sanity (short sequence, ~1 minute)
+
+```powershell
+.\.venv\Scripts\python.exe scripts\lab_calibration.py --steps 10 --seq-len 512 --batch-size 1
+```
+
+Expected: prints steps/sec, tokens/sec, peak memory, `wrote report -> ...`.
+This proves the script, model, and bf16 path work before the slow 8K run.
+
+### 14.3 The 8K memory + speed measurement (~10-20 minutes)
+
+```powershell
+.\.venv\Scripts\python.exe scripts\lab_calibration.py --steps 3
+```
+
+- 2 warmup steps run untimed first, then 3 timed steps at seq_len 8192.
+- The reference block-sparse kernel is slow at 8K; a few minutes per step is
+  **expected**. Do not interrupt it unless a step takes more than ~20 minutes.
+- Wait for the final lines: `steps/sec`, `tokens/sec`, `peak allocated`,
+  `peak reserved`, and `wrote report -> experiments\calibration_report.json`.
+
+### 14.4 Record and report
+
+Copy the full terminal output into a Notepad file. Bring back at minimum:
+`nvidia-smi` top lines, the whole `lab_calibration.py` output, and the content of
+`experiments\calibration_report.json`.
+
+Do **not** push the report. Just bring the numbers home.
+
+**How to read the result (go/no-go):**
+- If `tokens/sec` at 8K is far below ~10,000 (e.g., hundreds), the reference
+  block-sparse kernel is too slow for the six-run plan and M8 (the efficient
+  kernel) becomes the top priority.
+- If peak allocated memory is close to 12,288 MB, batch size / checkpointing
+  must be adjusted before real runs.
+- Either way, this measurement decides the next work item. No real training
+  runs happen yet.

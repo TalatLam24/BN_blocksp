@@ -437,3 +437,16 @@
 - **Broke / uncertain:** suite runtime is now ~3.5 min on CPU; acceptable for home, note for lab day planning. The fixed-batch learnability margins (0.1/0.5) are generous enough to be stable but tight enough to catch a broken optimizer.
 - **Decision needed:** none.
 - **Next:** 100-step 8K memory test (lab GPU), then lab calibration T15.
+
+## 2026-11-29 — M3 lab calibration script + runbook section (T15 ready for lab)
+
+- **Milestone:** M3 (training harness), T15 preparation.
+- **Done:**
+  - Added `scripts/lab_calibration.py`: loads a run config, builds the 30M model, runs 2 warmup + N timed steps on CUDA with random tokens, reports steps/sec, tokens/sec, peak allocated/reserved memory, and writes `experiments/calibration_report.json`. Supports `--steps/--attention/--batch-size/--seq-len/--precision` overrides.
+  - Added `configs/training/calib_8k_30m.yaml`: the real 30M shape (vocab 32000, d_model 512, 8 heads, 6 layers, d_ff 1024, block_size 512, top_k 3), seq 8192, bf16, grad_checkpoint, doc_mask, batch 1.
+  - Added runbook section 14: full lab-day sequence for T15 (pull → sanity at seq 512 → 3 timed steps at 8K → record/report), plus how to read the go/no-go result.
+  - Verified the script on the home GPU at seq 64: 2 steps, 659 MB peak, report written.
+- **Evidence:** script smoke-run on home CUDA; runbook section added; suite unchanged (no new unit tests — the script is a lab tool; a CUDA smoke is in the runbook).
+- **Broke / uncertain:** the reference block-sparse kernel is slow at 8K (~minutes/step); this measurement is expected to be the go/no-go that decides whether M8 (efficient kernel) comes before any real run. If a step exceeds ~20 min on the lab, the user stops and reports.
+- **Decision needed:** none until lab results are in.
+- **Next:** user runs section 14 on the lab PC and brings back the report; then decide M8-first vs proceed.
