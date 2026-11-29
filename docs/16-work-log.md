@@ -407,3 +407,18 @@
 - **Broke / uncertain:** bf16 test passed on the home GPU, which is unexpected for a GTX 1660 (bf16 usually unsupported) — torch may be emulating; the lab RTX 3060 test remains the real bf16 check. AMP correctness beyond "finite" is not deeply verified (no vs-fp32 loss comparison); acceptable for now, revisit if a run diverges.
 - **Decision needed:** none.
 - **Next:** T7 padding/masking; then T14 1000-step stability; 100-step 8K memory test; lab calibration T15.
+
+## 2026-11-29 — M3 T7 cross-document masking
+
+- **Milestone:** M3 (training harness), correctness gate T7.
+- **Done:**
+  - `build_doc_start()` in `src/training/trainer.py`: per-position document-start tensor from `<eos>` positions (the `<eos>` token belongs to the document it terminates).
+  - `TrainingConfig` gained `eos_id` (default 2) and `doc_mask` (default False). When enabled, trainer/validation pass `doc_start` into the model.
+  - `DenseAttention`: masks attention to positions `>= doc_start[i]` per query (combined with causal mask).
+  - `BlockSparseAttention`: selection masks are clipped to the query's own document, so cross-document positions are never selected or attended.
+  - `Transformer`/`TransformerBlock` forward signatures pass `doc_start` through (works with grad checkpointing).
+  - Added `tests/test_masking.py` (5): doc-start boundaries, dense invariance to other-doc tokens, dense cross-doc zero-gradient, block-sparse cross-doc zero-gradient, block-sparse confinement.
+- **Evidence:** `pytest tests -q` → **81 passed**; CLI re-run on packed data unaffected (doc_mask defaults off).
+- **Broke / uncertain:** block-sparse top-k selection may still prefer blocks that end up fully masked inside mixed blocks (wasted selection), a quality/efficiency note for M8, not a correctness issue — tests prove zero cross-doc influence. Dense path builds a (B,1,L,L) mask from doc_start — fine at current scales, revisit for very large batches.
+- **Decision needed:** whether to default `doc_mask: true` for the final packed-data training configs (recommend yes; keep default False until M6 configs are written).
+- **Next:** T14 1000-step stability; 100-step 8K memory test; lab calibration T15.

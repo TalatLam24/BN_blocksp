@@ -41,9 +41,12 @@ class DenseAttention(nn.Module):
         x: torch.Tensor,
         block_ranges: list[tuple[int, int]] | None = None,
         force_all: bool = False,
+        doc_start: torch.Tensor | None = None,
     ) -> torch.Tensor:
         # block_ranges / force_all are accepted for a uniform signature; dense
-        # attention ignores them.
+        # attention ignores them. doc_start (B, L) marks the first position of
+        # each token's document; when given, no token may attend across
+        # document boundaries (T7).
         del block_ranges, force_all
 
         b, L, _ = x.shape
@@ -61,6 +64,9 @@ class DenseAttention(nn.Module):
         att = torch.einsum("bhid,bhjd->bhij", q, k) / math.sqrt(d)
         causal = torch.triu(torch.ones(L, L, device=x.device, dtype=torch.bool), diagonal=1)
         att = att.masked_fill(causal, float("-inf"))
+        if doc_start is not None:
+            allowed = torch.arange(L, device=x.device)[None, None, None, :] >= doc_start[:, None, :, None]
+            att = att.masked_fill(~allowed, float("-inf"))
         w = torch.softmax(att, dim=-1)
         o = torch.einsum("bhij,bhjd->bhid", w, v)
 
@@ -100,8 +106,9 @@ class TransformerBlock(nn.Module):
         x: torch.Tensor,
         block_ranges: list[tuple[int, int]] | None = None,
         force_all: bool = False,
+        doc_start: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        x = x + self.dropout(self.attn(self.norm1(x), block_ranges, force_all))
+        x = x + self.dropout(self.attn(self.norm1(x), block_ranges, force_all, doc_start))
         x = x + self.dropout(self.ffn(self.norm2(x)))
         return x
 
@@ -135,15 +142,16 @@ class Transformer(nn.Module):
         idx: torch.Tensor,
         block_ranges: list[tuple[int, int]] | None = None,
         force_all: bool = False,
+        doc_start: torch.Tensor | None = None,
     ) -> torch.Tensor:
         x = self.tok_emb(idx)
         for layer in self.layers:
             if self.config.grad_checkpoint and self.training:
                 x = torch.utils.checkpoint.checkpoint(
-                    layer, x, block_ranges, force_all, use_reentrant=False
+                    layer, x, block_ranges, force_all, doc_start, use_reentrant=False
                 )
             else:
-                x = layer(x, block_ranges, force_all)
+                x = layer(x, block_ranges, force_all, doc_start)
         x = self.norm(x)
         if self.lm_head is None:
             return F.linear(x, self.tok_emb.weight)

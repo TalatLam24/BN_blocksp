@@ -21,6 +21,25 @@ from .checkpoint import atomic_load, atomic_save
 from .config import TrainingConfig
 
 
+def build_doc_start(token_ids: torch.Tensor, eos_id: int) -> torch.Tensor:
+    """(B, L) tensor: first position of the document each token belongs to.
+
+    A token at position i belongs to the document that starts after the
+    latest <eos> strictly before i; the <eos> token itself belongs to the
+    document it terminates.
+    """
+    b, L = token_ids.shape
+    arange = torch.arange(L, device=token_ids.device)
+    idx = torch.where(
+        token_ids == eos_id,
+        arange.expand(b, L),
+        torch.full((b, L), -1, dtype=torch.long, device=token_ids.device),
+    )
+    idx_prev = torch.cat([torch.full((b, 1), -1, dtype=torch.long, device=token_ids.device), idx[:, :-1]], dim=1)
+    last_eos_before = idx_prev.cummax(dim=-1).values
+    return last_eos_before + 1
+
+
 class RandomTokenData:
     """Deterministic synthetic token stream for smoke tests (no dataset needed)."""
 
@@ -151,16 +170,17 @@ class Trainer:
 
     def _forward_backward(self, x: torch.Tensor) -> float:
         self.model.train()
+        doc_start = build_doc_start(x, self.config.eos_id) if self.config.doc_mask else None
         if self.use_amp:
             with torch.autocast(device_type=self.device, dtype=self.amp_dtype):
-                logits = self.model(x)
+                logits = self.model(x, doc_start=doc_start)
                 # Causal LM: logits at position t predict token t+1.
                 loss = F.cross_entropy(
                     logits[:, :-1].reshape(-1, logits.size(-1)),
                     x[:, 1:].reshape(-1),
                 )
         else:
-            logits = self.model(x)
+            logits = self.model(x, doc_start=doc_start)
             loss = F.cross_entropy(
                 logits[:, :-1].reshape(-1, logits.size(-1)),
                 x[:, 1:].reshape(-1),
@@ -191,7 +211,8 @@ class Trainer:
         with torch.no_grad():
             for m in range(max(1, steps)):
                 x = val_data.batch_at_step(m).to(self.device)
-                logits = self.model(x)
+                doc_start = build_doc_start(x, self.config.eos_id) if self.config.doc_mask else None
+                logits = self.model(x, doc_start=doc_start)
                 loss = F.cross_entropy(
                     logits[:, :-1].reshape(-1, logits.size(-1)),
                     x[:, 1:].reshape(-1),

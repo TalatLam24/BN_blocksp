@@ -29,6 +29,8 @@ class TrainingConfig:
     val_interval: int = 0  # steps between validation runs (0 = no validation)
     val_steps: int = 5  # validation batches averaged per validation run
     precision: str = "fp32"  # "fp32" | "fp16" | "bf16" (fp16/bf16 need CUDA)
+    eos_id: int = 2  # token id that marks document ends (T7)
+    doc_mask: bool = False  # T7: block cross-document attention in packed blocks
 
     def to_dict(self) -> dict:
         d = asdict(self)

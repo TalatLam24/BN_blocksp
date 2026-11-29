@@ -49,12 +49,16 @@ class BlockSparseAttention(nn.Module):
         x: torch.Tensor,
         block_ranges: list[tuple[int, int]] | None = None,
         force_all: bool = False,
+        doc_start: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Block-sparse causal attention.
 
         ``block_ranges`` is a list of ``(start, end)`` token ranges. If None,
         ruler-cut blocks of ``block_size`` are used. ``force_all=True`` selects
-        every accessible block (T1 dense-equivalence mode).
+        every accessible block (T1 dense-equivalence mode). ``doc_start``
+        (B, L) marks the first position of each token's document; when given,
+        selection and attention are restricted to the token's own document
+        (T7).
         """
         b, L, _ = x.shape
         H = self.n_heads
@@ -121,6 +125,13 @@ class BlockSparseAttention(nn.Module):
                                 j = int(topk_idx[kk, bb, hh])
                                 s, e = block_ranges[j]
                                 mask[bb, hh, s:e] = True
+
+            if doc_start is not None:
+                # T7: zero out positions before this token's document start.
+                for bb in range(b):
+                    ds = int(doc_start[bb, i])
+                    if ds > 0:
+                        mask[bb, :, :ds] = False
 
             att = torch.einsum("bhd,bhsd->bhs", q_i, k[:, :, : i + 1, :]) / math.sqrt(d)
             att = att.masked_fill(~mask, float("-inf"))
