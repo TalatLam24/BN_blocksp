@@ -26,6 +26,7 @@ from src.model.config import ModelConfig
 from src.model.transformer import Transformer
 from src.training.config import TrainingConfig
 from src.training.config_io import load_run_config
+from src.training.data import ShardData
 from src.training.trainer import RandomTokenData, Trainer
 from src.utils.seeds import seed_all
 
@@ -49,6 +50,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--checkpoint-interval", type=int, default=25)
     parser.add_argument("--run-dir", type=str, default="experiments/runs/smoke")
+    parser.add_argument("--data-dir", type=str, default=None, help="packed data dir (manifest.json + blocks_*.bin) to train on instead of random tokens")
     parser.add_argument("--cuda", action="store_true")
     parser.add_argument("--resume", type=str, default=None, help="checkpoint path to resume from")
     args = parser.parse_args()
@@ -83,14 +85,20 @@ def main() -> None:
 
     model = Transformer(model_cfg)
 
-    total_tokens = train_cfg.total_steps * train_cfg.batch_size * train_cfg.seq_len
-    data = RandomTokenData(
-        vocab_size=model_cfg.vocab_size,
-        total_tokens=total_tokens,
-        seed=train_cfg.seed,
-        batch_size=train_cfg.batch_size,
-        seq_len=train_cfg.seq_len,
-    )
+    if args.data_dir:
+        data = ShardData(args.data_dir, batch_size=train_cfg.batch_size, seq_len=train_cfg.seq_len)
+        if not data.verify_hashes():
+            raise SystemExit("packed data failed sha256 verification; do not train on corrupted data")
+        print(f"training on packed data: {data.total_blocks} blocks from {args.data_dir}")
+    else:
+        total_tokens = train_cfg.total_steps * train_cfg.batch_size * train_cfg.seq_len
+        data = RandomTokenData(
+            vocab_size=model_cfg.vocab_size,
+            total_tokens=total_tokens,
+            seed=train_cfg.seed,
+            batch_size=train_cfg.batch_size,
+            seq_len=train_cfg.seq_len,
+        )
 
     trainer = Trainer(model, train_cfg, device=device, run_dir=args.run_dir)
 

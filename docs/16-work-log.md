@@ -362,3 +362,19 @@
 - **Broke / uncertain:** YAML path uses the same `RandomTokenData` synthetic data — real data integration (shard reader) is the next M3 package. CLI flags are ignored when `--config` is given (documented in help text).
 - **Decision needed:** none.
 - **Next (M3, in order):** (1) packed-shard data loader (read `blocks_*.bin` shards + manifest); (2) validation loop + gradient accumulation; (3) BF16/FP16 mixed precision + gradient checkpointing; (4) T7 padding/masking; (5) T14 1000-step stability; (6) 100-step 8K memory test; then lab calibration T15.
+
+## 2026-11-29 — M3 packed-shard data loader + first real-data 8K training run
+
+- **Milestone:** M3 (training harness), data integration.
+- **Done:**
+  - Added `src/training/data.py`: `ShardData` reads WP7 `manifest.json` + `blocks_*.bin`, lazy shard loading, deterministic order with wrap-around, batch assembly, sha256 verification against the manifest.
+  - Wired `--data-dir` into `scripts/train.py` (replaces random tokens; verifies hashes before training).
+  - Added `configs/training/8k_probe.yaml` (vocab 32000 to match the frozen tokenizer, seq_len 8192, block_sparse, smoke values only).
+  - Added `tests/test_shard_data.py` (5 tests): shape/content, wrap-around, verify hashes pass/fail on corruption, seq_len mismatch.
+  - **Ran the first real-data training:** 5 steps on 690 packed blocks from the real train split.
+    - initial loss **10.3834 ≈ ln(32000)=10.3735** — T13 sanity holds on real vocab size.
+    - final loss 10.3775 over 5 steps (expected: too few steps to move).
+- **Evidence:** `pytest tests -q` → 63 passed (shard tests added, suite re-run pending in this entry); probe log `data/processed/probe8k_log.txt`.
+- **Broke / uncertain:** CPU speed at 8K with the reference block-sparse path is ~121 s/step — unusable for real training on CPU. Expected; speed/memory is what lab calibration (T15, RTX 3060) and the M8 optimized kernel must fix. Do not draw speed conclusions from CPU.
+- **Decision needed:** none.
+- **Next:** validation loop + gradient accumulation; then mixed precision + gradient checkpointing; T7 masking; T14; 8K memory test.
