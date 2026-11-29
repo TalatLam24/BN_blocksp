@@ -1,0 +1,36 @@
+{
+  "candidate": "metaspace",
+  "vocab_size": 32000,
+  "special_tokens": [
+    [
+      "<pad>",
+      0
+    ],
+    [
+      "<bos>",
+      1
+    ],
+    [
+      "<eos>",
+      2
+    ],
+    [
+      "<unk>",
+      3
+    ]
+  ],
+  "texts_hash": "0de7b81eb9efaba8f698559195d8c51039edab3b59410f8dadf6d861b077a2c8",
+  "roundtrip_score": 1.0,
+  "fertility": {
+    "docs": 100000,
+    "total_chars": 29412998,
+    "total_words": 4544113,
+    "total_sentences": 392001,
+    "total_tokens": 5774661,
+    "tokens_per_char": 0.19633024148031425,
+    "tokens_per_word": 1.270800484054864,
+    "tokens_per_sentence": 14.731240481529383
+  },
+  "unk_rate": 0.0,
+  "audit_texts_hash": "b1ba65443f5dea8f05c1b78dbbe580c10b4a4a1aaf2284d8738d29b992f92f5c"
+}

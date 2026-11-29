@@ -33,7 +33,14 @@ def _special_names() -> list[str]:
 def make_byte_level_bpe(vocab_size: int) -> tuple[Tokenizer, trainers.BpeTrainer]:
     """Build a byte-level BPE tokenizer + trainer with NFC normalization."""
     tokenizer = Tokenizer(models.BPE(unk_token="<unk>", byte_fallback=True))
-    tokenizer.normalizer = normalizers.Sequence([normalizers.NFC()])
+    tokenizer.normalizer = normalizers.Sequence(
+        [
+            normalizers.NFC(),
+            normalizers.Replace("\n", " "),
+            normalizers.Replace("\r", " "),
+            normalizers.Replace("\t", " "),
+        ]
+    )
     tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
     tokenizer.decoder = decoders.ByteLevel()
 
@@ -41,8 +48,42 @@ def make_byte_level_bpe(vocab_size: int) -> tuple[Tokenizer, trainers.BpeTrainer
         vocab_size=vocab_size,
         special_tokens=_special_names(),
         min_frequency=1,
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
     )
     return tokenizer, trainer
+
+
+def make_metaspace_bpe(vocab_size: int) -> tuple[Tokenizer, trainers.BpeTrainer]:
+    """Build a character-level BPE with Metaspace pretokenization.
+
+    Metaspace splits on whitespace and marks word boundaries with U+2581
+    (lower one eighth block). BPE then merges Unicode characters instead of
+    bytes, which should compress Bangla better than the byte-level candidate.
+    """
+    tokenizer = Tokenizer(models.BPE(unk_token="<unk>"))
+    tokenizer.normalizer = normalizers.Sequence(
+        [
+            normalizers.NFC(),
+            normalizers.Replace("\n", " "),
+            normalizers.Replace("\r", " "),
+            normalizers.Replace("\t", " "),
+        ]
+    )
+    tokenizer.pre_tokenizer = pre_tokenizers.Metaspace(replacement="\u2581", prepend_scheme="always")
+    tokenizer.decoder = decoders.Metaspace(replacement="\u2581", prepend_scheme="always")
+
+    trainer = trainers.BpeTrainer(
+        vocab_size=vocab_size,
+        special_tokens=_special_names(),
+        min_frequency=1,
+    )
+    return tokenizer, trainer
+
+
+CANDIDATE_BUILDERS = {
+    "byte_level": make_byte_level_bpe,
+    "metaspace": make_metaspace_bpe,
+}
 
 
 def train_tokenizer(
@@ -62,9 +103,15 @@ def decode(tokenizer: Tokenizer, ids: list[int]) -> str:
     return tokenizer.decode(ids)
 
 
+def normalize_text(text: str) -> str:
+    """Mirror the tokenizer's own normalization (NFC + control chars to space)."""
+    text = unicodedata.normalize("NFC", text)
+    return text.replace("\n", " ").replace("\r", " ").replace("\t", " ")
+
+
 def roundtrip_equal(tokenizer: Tokenizer, text: str) -> bool:
-    """Round-trip against NFC-normalized text (the tokenizer's normalization)."""
-    return decode(tokenizer, encode(tokenizer, text)) == unicodedata.normalize("NFC", text)
+    """Round-trip against the tokenizer's full normalization pipeline."""
+    return decode(tokenizer, encode(tokenizer, text)) == normalize_text(text)
 
 
 def roundtrip_score(tokenizer: Tokenizer, texts: Iterable[str]) -> float:
@@ -104,12 +151,39 @@ def compute_fertility(tokenizer: Tokenizer, texts: Iterable[str]) -> dict:
     }
 
 
-def _texts_hash(texts: Iterable[str]) -> str:
+def texts_hash(texts: Iterable[str]) -> str:
     h = hashlib.sha256()
     for text in texts:
         h.update(text.encode("utf-8"))
         h.update(b"\x00")
     return h.hexdigest()
+
+
+def unk_rate(tokenizer: Tokenizer, texts: Iterable[str]) -> dict:
+    """Count how often encoding falls back to the <unk> token.
+
+    Useful as a freeze gate for candidates without byte fallback: on
+    held-out text the unk rate should be essentially zero.
+    """
+    texts = list(texts)
+    unk_id = tokenizer.token_to_id("<unk>")
+    total_tokens = 0
+    unk_tokens = 0
+    docs_with_unk = 0
+    for text in texts:
+        ids = encode(tokenizer, text)
+        total_tokens += len(ids)
+        n_unk = ids.count(unk_id)
+        unk_tokens += n_unk
+        if n_unk:
+            docs_with_unk += 1
+    return {
+        "docs": len(texts),
+        "total_tokens": total_tokens,
+        "unk_tokens": unk_tokens,
+        "unk_rate": unk_tokens / total_tokens if total_tokens else 0.0,
+        "docs_with_unk": docs_with_unk,
+    }
 
 
 @dataclass
@@ -120,6 +194,8 @@ class FreezeConfig:
     texts_hash: str
     roundtrip_score: float
     fertility: dict
+    unk_rate: float | None = None
+    audit_texts_hash: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -129,6 +205,8 @@ class FreezeConfig:
             "texts_hash": self.texts_hash,
             "roundtrip_score": self.roundtrip_score,
             "fertility": self.fertility,
+            "unk_rate": self.unk_rate,
+            "audit_texts_hash": self.audit_texts_hash,
         }
 
     def hash(self) -> str:

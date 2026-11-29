@@ -16,9 +16,17 @@ dist/
 *.ipynb
 
 # Data — never commit datasets
-/data/
+/data/*
 !/data/README.md
 !/data/manifest.md
+
+# Frozen tokenizer artifact — small, must be tracked for reproducibility
+!/data/processed/
+/data/processed/*
+!/data/processed/tokenizer/
+/data/processed/tokenizer/*
+!/data/processed/tokenizer/tokenizer.json
+!/data/processed/tokenizer/config.json
 
 # Model weights — never commit checkpoints
 models/checkpoints/

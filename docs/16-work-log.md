@@ -258,3 +258,55 @@
 - **Broke / uncertain:** tokens/word is still ~4.5 — high for the plan's ~1.9 estimate. This is expected for a byte-level BPE on a 100k-doc sample; full corpus + more merges will reduce it, but we should still compare a grapheme-aware candidate before freezing.
 - **Decision needed:** whether to pilot a grapheme-aware candidate now or proceed with byte-level BPE and accept a higher fertility. Flag before tokenizer freeze.
 - **Next:** WP7 pack/manifests, or tokenizer candidate comparison on full `ben_Beng`.
+
+## 2026-11-29 — Tokenizer candidate comparison (A: byte-level vs B: metaspace char-level)
+
+- **Milestone:** M2 (corpus/tokenizer), WP6 candidate comparison.
+- **Done:**
+  - Added candidate B to `src/data/tokenizer.py`: `make_metaspace_bpe()` — char-level BPE with Metaspace pretokenizer/decoder (word boundaries marked with U+2581), NFC normalization, same special tokens.
+  - Extended `scripts/train_tokenizer.py`: `--candidate a|b|byte_level|metaspace`; a→byte_level, b→metaspace. Output dirs now separate per candidate.
+  - Extended `tests/test_tokenizer.py` to parametrize both candidates (8 tests). Full suite: **42 passed**.
+  - Trained both candidates on the same 100,000 non-empty IndicCorp `ben_Beng` documents, vocab 32,000.
+- **Evidence (same sample, same vocab size):**
+
+  | metric | A byte-level BPE | B metaspace char BPE |
+  |---|---|---|
+  | roundtrip_score | 1.0 | 1.0 |
+  | tokens_per_char | 0.701 | 0.196 |
+  | tokens_per_word | 4.534 | **1.271** |
+  | tokens_per_sentence | 52.563 | 14.732 |
+  | total_tokens (100k docs) | 20,604,669 | 5,774,906 |
+
+  Candidate B uses ~3.6× fewer tokens for the same text (20.6M → 5.8M). 1.271 tokens/word beats the plan's ~1.9 estimate.
+- **Broke / uncertain:** Metaspace candidate has **no byte fallback** (`tokenizers` only supports byte fallback with ByteLevel). Characters never seen in training become `<unk>`, so round-trip is 1.0 only for in-vocabulary text. This **contradicts approved decision M2-D (byte fallback ON)** and needs a decision update.
+- **Decision needed:** freeze candidate B (metaspace, byte fallback OFF) — my recommendation, given ~3.6× token savings — or keep candidate A per the original approved decision.
+- **Next:** after freeze decision, train the chosen candidate on the full planned corpus, then WP7 pack/manifests.
+
+## 2026-11-29 — Tokenizer frozen: metaspace char-level BPE (candidate B)
+
+- **Milestone:** M2 (corpus/tokenizer), WP6 freeze.
+- **Done:**
+  - User approved freezing candidate B; plan decisions M2-D5/M2-D6/M2-D8/M2-D9 updated in `docs/19-m2-data-tokenizer-plan.md`.
+  - Fixed candidate A byte fallback: added `initial_alphabet=ByteLevel.alphabet()` so all 256 byte tokens are in the vocab (without it, unseen bytes became `<unk>` despite the byte_fallback flag).
+  - Added newline/tab/CR normalization (`\n \r \t` → space) to both tokenizer builders. Root cause of the first freeze audit: eval texts contain literal `\n` which was the **only** unknown character; after normalization unk rate dropped to 0.
+  - Added `unk_rate()` and `texts_hash()` to `src/data/tokenizer.py`; `roundtrip_equal` now compares against the tokenizer's full normalization (NFC + control chars).
+  - Added `--audit-corpus` (comma-separated) and `--freeze` to `scripts/train_tokenizer.py`; freeze writes config.json with texts_hash, audit_texts_hash, unk_rate, fertility.
+  - Extended `tests/test_tokenizer.py` to 13 tests (both candidates, unk rate, newline normalization, round-trip definition).
+- **Evidence (frozen artifact `data/processed/tokenizer/`):**
+
+  | field | value |
+  |---|---|
+  | candidate | metaspace |
+  | vocab_size | 32000 |
+  | roundtrip_score | 1.0 (training texts) |
+  | tokens_per_word | 1.2708 |
+  | tokens_per_char | 0.1963 |
+  | tokens_per_sentence | 14.7312 |
+  | unk_rate (held-out eval sets) | **0.0** |
+  | texts_hash | `0de7b81e...` |
+  | audit_texts_hash | `b1ba6544...` |
+
+  Full suite: **47 passed**.
+- **Broke / uncertain:** freeze was trained on the 100k-doc IndicCorp pilot sample, not the full corpus. If we later add corpora with new scripts/characters (e.g., full VĀCASPATI), unk rate must be re-audited and possibly the tokenizer retrained. Candidate A's byte-fallback fix was verified by test but candidate A is not the frozen choice.
+- **Decision needed:** none now. Next freeze-related step is WP7 pack/manifests using this frozen tokenizer.
+- **Next:** WP7 packing + manifests (tokenize docs, append `<eos>`, pack to seq_len 8192), then the ~200-sentence segmentation audit on real text.
