@@ -310,3 +310,16 @@
 - **Broke / uncertain:** freeze was trained on the 100k-doc IndicCorp pilot sample, not the full corpus. If we later add corpora with new scripts/characters (e.g., full VĀCASPATI), unk rate must be re-audited and possibly the tokenizer retrained. Candidate A's byte-fallback fix was verified by test but candidate A is not the frozen choice.
 - **Decision needed:** none now. Next freeze-related step is WP7 pack/manifests using this frozen tokenizer.
 - **Next:** WP7 packing + manifests (tokenize docs, append `<eos>`, pack to seq_len 8192), then the ~200-sentence segmentation audit on real text.
+
+## 2026-11-29 — WP7 packing + manifests added
+
+- **Milestone:** M2 (corpus/tokenizer), WP7 tokenize/pack/manifests.
+- **Done:**
+  - Implemented `src/data/pack.py`: `tokenize_doc` (encode + `<eos>`), streaming `Packer` (concatenate-and-cut at seq_len, trailing partial dropped), `_write_shard` (uint16 `.bin` + sha256), `pack_and_write` (returns manifest dict), `save_manifest`, `iter_shard_blocks` (read-back verification), `manifest_for`.
+  - Extended `scripts/preprocess.py` with `--stage pack`: `--tokenizer-dir`, `--seq-len`, `--shard-blocks`; manifest records seq_len, eos_id, shard hashes, totals, dropped tail, frozen tokenizer config hash.
+  - Added `tests/test_pack.py` (5 tests): exact block length + reconstruction, eos append, shard sha256/manifest totals/read-back, dropped tail not padded, uint16 overflow rejected.
+  - Verified end-to-end with the frozen metaspace tokenizer: synthetic pack (6 docs → 4 blocks, 2 shards); real pilot pack of 500 IndicCorp docs at seq_len 8192 (13,823 tokens in → 1 block + 5,631 dropped tail, shard sha256 recorded).
+- **Evidence:** `pytest tests -q` → **52 passed**; pack CLI runs on both synthetic and real JSONL input.
+- **Broke / uncertain:** packing is concatenate-and-cut with `<eos>` between docs but no cross-doc attention mask yet — that mask is T7 (M3). Long docs are split across blocks without an intermediate `<eos>` (only the true doc end gets `<eos>`), which matches M2-D10 "carry no partial doc across split boundaries"; confirm during M3 masking work. Trailing block per shard is dropped, not padded.
+- **Decision needed:** none for the scaffold. Real full-corpus packing waits for final clean/segment/dedup/split runs on the full corpus.
+- **Next:** real-data pipeline runs (clean/segment audit on real Bangla sample, dedup/split validation, then full pack), plus the ~200-sentence segmentation audit.

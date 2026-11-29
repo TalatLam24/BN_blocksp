@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.data.clean import clean_text
 from src.data.dedup import dedup_documents
+from src.data.pack import pack_and_write, save_manifest
 from src.data.segment import segment_sentences
 from src.data.split import split_documents
 
@@ -184,12 +185,41 @@ def _split(args: argparse.Namespace) -> None:
     print(f"wrote -> {out_dir}/{{train,val,test}}.jsonl")
 
 
+def _pack(args: argparse.Namespace) -> None:
+    from tokenizers import Tokenizer
+
+    tok_dir = Path(args.tokenizer_dir)
+    tokenizer = Tokenizer.from_file(str(tok_dir / "tokenizer.json"))
+    eos_id = tokenizer.token_to_id("<eos>")
+    if eos_id is None:
+        raise SystemExit("frozen tokenizer has no <eos> token")
+
+    tok_cfg = json.loads((tok_dir / "config.json").read_text(encoding="utf-8"))
+
+    docs = _load_docs(args)
+    out_dir = Path(args.output_dir)
+    manifest = pack_and_write(
+        docs,
+        tokenizer,
+        seq_len=args.seq_len,
+        eos_id=eos_id,
+        out_dir=out_dir,
+        shard_blocks=args.shard_blocks,
+    )
+    manifest["tokenizer_config_hash"] = tok_cfg.get("texts_hash", "")
+    save_manifest(manifest, out_dir)
+
+    print(f"pack: docs={manifest['total_docs']} blocks={manifest['total_blocks']} "
+          f"tokens={manifest['total_tokens']} dropped_tail={manifest['dropped_trailing_tokens']}")
+    print(f"wrote -> {out_dir}/manifest.json + {len(manifest['shards'])} shard(s)")
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", required=True, choices=["clean", "segment", "dedup", "split"])
+    parser.add_argument("--stage", required=True, choices=["clean", "segment", "dedup", "split", "pack"])
     parser.add_argument("--input", type=str, help="path to a .txt/.jsonl file or directory of .txt files")
     parser.add_argument("--synthetic", action="store_true", help="use a built-in sample")
     parser.add_argument("--output-dir", type=str, default="data/processed")
@@ -213,6 +243,11 @@ def main() -> None:
     parser.add_argument("--val-frac", type=float, default=0.01)
     parser.add_argument("--test-frac", type=float, default=0.01)
 
+    # Pack options
+    parser.add_argument("--tokenizer-dir", type=str, default="data/processed/tokenizer")
+    parser.add_argument("--seq-len", type=int, default=8192)
+    parser.add_argument("--shard-blocks", type=int, default=1000, help="blocks per .bin shard")
+
     args = parser.parse_args()
 
     if not args.synthetic and not args.input:
@@ -224,8 +259,10 @@ def main() -> None:
         _segment(args)
     elif args.stage == "dedup":
         _dedup(args)
-    else:
+    elif args.stage == "split":
         _split(args)
+    else:
+        _pack(args)
 
 
 if __name__ == "__main__":
