@@ -13,16 +13,23 @@ _SENT_END_RE = re.compile(r"(?<=[।!?])")
 
 
 def segment_sentences(text: str) -> list[str]:
-    """Split text into sentence-like spans on danda/question/exclamation marks."""
+    """Split text into sentence-like spans on danda/question/exclamation marks.
+
+    Spans that contain no alphanumeric character (e.g., a lone quote mark
+    left behind after a split) are dropped as noise.
+    """
     text = (text or "").strip()
     if not text:
         return []
 
     spans = [span.strip() for span in _SENT_END_RE.split(text)]
-    spans = [s for s in spans if s]
+    spans = [s for s in spans if s and any(ch.isalnum() for ch in s)]
 
-    # A trailing danda produces an empty final span, which we already dropped;
-    # if nothing survived (e.g., input was only punctuation), keep the input.
+    # If nothing survived (input was only punctuation/symbols), return [].
+    if not spans and not any(ch.isalnum() for ch in text):
+        return []
+    # If filtering removed everything from real text (should not happen),
+    # fall back to the full input.
     if not spans:
         return [text]
     return spans

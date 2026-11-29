@@ -36,3 +36,17 @@ def test_sample_sentences_handles_small_corpus():
     docs = [["a।", "b।"]]
     assert sample_sentences(docs, 10) == ["a।", "b।"]
     assert sample_sentences(docs, 0) == []
+
+
+def test_symbol_only_fragments_are_dropped():
+    text = "আমি ভালো আছি।”"
+    assert segment_sentences(text) == ["আমি ভালো আছি।"]
+
+
+def test_all_punctuation_input_returns_empty():
+    assert segment_sentences("!!!?''") == []
+
+
+def test_short_real_sentences_are_kept():
+    text = "কেন? ’"
+    assert segment_sentences(text) == ["কেন?"]
