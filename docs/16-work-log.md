@@ -422,3 +422,18 @@
 - **Broke / uncertain:** block-sparse top-k selection may still prefer blocks that end up fully masked inside mixed blocks (wasted selection), a quality/efficiency note for M8, not a correctness issue — tests prove zero cross-doc influence. Dense path builds a (B,1,L,L) mask from doc_start — fine at current scales, revisit for very large batches.
 - **Decision needed:** whether to default `doc_mask: true` for the final packed-data training configs (recommend yes; keep default False until M6 configs are written).
 - **Next:** T14 1000-step stability; 100-step 8K memory test; lab calibration T15.
+
+## 2026-11-29 — M3 T14 1000-step stability/learnability
+
+- **Milestone:** M3 (training harness), gate T14.
+- **Done:**
+  - Added `tests/test_stability.py` (4 tests):
+    - dense 1000 steps on random tokens: loss finite and within ln(V)±1 band (random next-token has no learnable signal; stability = no explosion).
+    - block-sparse 1000 steps same.
+    - dense 1000 steps on fixed batch: final loss < 0.1 (learnability).
+    - block-sparse 1000 steps on fixed batch: final loss < 0.5.
+  - First draft wrongly asserted loss decrease on random tokens; random data cannot decrease below ln(V). Fixed the gate to test stability on random data and learnability on fixed data.
+- **Evidence:** `pytest tests -q` → **85 passed in 214s** (T14 adds ~3.5 min to the suite; most of it is the block-sparse 1000-step CPU runs).
+- **Broke / uncertain:** suite runtime is now ~3.5 min on CPU; acceptable for home, note for lab day planning. The fixed-batch learnability margins (0.1/0.5) are generous enough to be stable but tight enough to catch a broken optimizer.
+- **Decision needed:** none.
+- **Next:** 100-step 8K memory test (lab GPU), then lab calibration T15.
