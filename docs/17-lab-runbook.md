@@ -9,13 +9,13 @@
 
 ## 0. READ THIS FIRST — status of the scripts
 
-**Important and honest:** the project code is being built in stages. As of the day this runbook was written, the model and training scripts are **skeletons** — they print "not implemented" and do not train yet.
+**Important and honest:** the project is being built in stages. The **smoke-test and correctness plumbing** (model skeleton, training loop, checkpoint/resume, smoke scripts, and core tests) now exist and have been run on CPU and on a GTX 1660 CUDA GPU. The **real pretraining pipeline is not ready yet** (M2 data/tokenizer freeze and M3 real-training features are still in progress).
 
 What this means for you:
 
 - Everything in this runbook about **setup, Git, environment, checkpoints policy, logging, error reporting, and worst-case recovery** is real and applies from day one.
-- The **exact training/eval commands** (Section 5 onward) will be filled in with real commands once the M3 code and a home smoke test are done. Do **not** go to the lab and try to run training before those sections are marked **[READY]**.
-- Before your first lab day, check `docs/16-work-log.md` and this runbook's Section 1 for the current **[READY]** / **[NOT READY]** markers.
+- **Smoke-test rehearsal commands (Section 6) are [READY].** You can run them on the lab PC to verify the machine, environment, and training plumbing. These use tiny random-token data; they do **not** train the real model.
+- **Real training/eval commands (Sections 5 and 7 onward) are [PENDING].** Do **not** run real pretraining before M2/M3 are complete and those sections are marked **[READY]** in `docs/16-work-log.md` and this runbook.
 
 ### Status legend used throughout
 
@@ -230,7 +230,7 @@ Do **not** run a manual "download the whole thing" command for C4 or multilingua
 
 ---
 
-## 6. Running the home smoke test (rehearsal) **[READY — CPU smoke done; GPU smoke still to run]**
+## 6. Running the home smoke test (rehearsal) **[READY]**
 
 Before you do real lab training, rehearse the training plumbing with a tiny synthetic-data run. This is **not** a scientific run and **not** a real-data run. It uses random token IDs only.
 
