@@ -1,10 +1,15 @@
 """Training entry point.
 
-Usage:
-    python scripts/train.py --config configs/training/smoke.yaml
+Two ways to run:
 
-Skeleton note: a YAML config loader is not yet wired. For now this script
-accepts a small set of CLI flags so the home smoke test can run end-to-end.
+1. YAML run config (M3, recommended):
+   python scripts/train.py --config configs/training/smoke.yaml [--cuda] [--resume <ckpt>]
+
+2. CLI flags only (smoke/plumbing backwards-compat path):
+   python scripts/train.py --attention dense --steps 50 ...
+
+When --config is given, the YAML model+training sections are used and the
+CLI model/training flags are ignored.
 """
 
 from __future__ import annotations
@@ -20,12 +25,14 @@ import torch
 from src.model.config import ModelConfig
 from src.model.transformer import Transformer
 from src.training.config import TrainingConfig
+from src.training.config_io import load_run_config
 from src.training.trainer import RandomTokenData, Trainer
 from src.utils.seeds import seed_all
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=str, default=None, help="YAML run config (model+training)")
     parser.add_argument("--attention", choices=["dense", "block_sparse"], default="dense")
     parser.add_argument("--steps", type=int, default=50)
     parser.add_argument("--batch-size", type=int, default=2)
@@ -46,39 +53,43 @@ def main() -> None:
     parser.add_argument("--resume", type=str, default=None, help="checkpoint path to resume from")
     args = parser.parse_args()
 
-    seed_all(args.seed)
+    if args.config:
+        model_cfg, train_cfg = load_run_config(args.config)
+        print(f"loaded config {args.config}")
+    else:
+        model_cfg = ModelConfig(
+            vocab_size=args.vocab_size,
+            d_model=args.d_model,
+            n_heads=args.n_heads,
+            n_layers=args.n_layers,
+            d_ff=args.d_ff,
+            attention=args.attention,
+            max_seq_len=args.seq_len,
+        )
+        train_cfg = TrainingConfig(
+            seed=args.seed,
+            batch_size=args.batch_size,
+            seq_len=args.seq_len,
+            total_steps=args.steps,
+            learning_rate=args.lr,
+            warmup_steps=args.warmup_steps,
+            weight_decay=args.weight_decay,
+            grad_clip=args.grad_clip,
+            checkpoint_interval=args.checkpoint_interval,
+        )
+
+    seed_all(train_cfg.seed)
     device = "cuda" if (args.cuda and torch.cuda.is_available()) else "cpu"
 
-    model_cfg = ModelConfig(
-        vocab_size=args.vocab_size,
-        d_model=args.d_model,
-        n_heads=args.n_heads,
-        n_layers=args.n_layers,
-        d_ff=args.d_ff,
-        attention=args.attention,
-        max_seq_len=args.seq_len,
-    )
     model = Transformer(model_cfg)
 
-    train_cfg = TrainingConfig(
-        seed=args.seed,
-        batch_size=args.batch_size,
-        seq_len=args.seq_len,
-        total_steps=args.steps,
-        learning_rate=args.lr,
-        warmup_steps=args.warmup_steps,
-        weight_decay=args.weight_decay,
-        grad_clip=args.grad_clip,
-        checkpoint_interval=args.checkpoint_interval,
-    )
-
-    total_tokens = args.steps * args.batch_size * args.seq_len
+    total_tokens = train_cfg.total_steps * train_cfg.batch_size * train_cfg.seq_len
     data = RandomTokenData(
-        vocab_size=args.vocab_size,
+        vocab_size=model_cfg.vocab_size,
         total_tokens=total_tokens,
-        seed=args.seed,
-        batch_size=args.batch_size,
-        seq_len=args.seq_len,
+        seed=train_cfg.seed,
+        batch_size=train_cfg.batch_size,
+        seq_len=train_cfg.seq_len,
     )
 
     trainer = Trainer(model, train_cfg, device=device, run_dir=args.run_dir)

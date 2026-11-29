@@ -348,3 +348,17 @@
 - **Broke / uncertain:** audit shows real segmentation issues to review manually: sentence #3 in the sample is a lone quote mark; 856 sentences exceed 500 chars (unsegmented runs); ~10% of spans lack an ending mark. These are exactly what the manual audit should triage; refine splitter only after reviewing.
 - **Decision needed:** user reviews `data/processed/segmented/audit_report.txt` (200 sentences) and lists bad splits; we then decide whether first-pass danda splitter is acceptable or needs abbreviation/quote guards.
 - **Next:** user audit of the 200-sentence report; then final full-corpus runs (download full ben_Beng + VĀCASPATI + C4-en subsample on lab or home), re-audit, full pack, M2 freeze report.
+
+## 2026-11-29 — Segmentation noise filter + M3 start (YAML run configs)
+
+- **Milestone:** M2 refinement + M3 training harness.
+- **Done:**
+  - **M2 noise filter:** `segment_sentences` now drops spans with no alphanumeric character (lone quote marks `”`/`''`/`’`). Re-segmented real corpus: 371,939 → 365,440 sentences (−6,499 fragments). User confirmed proceeding.
+  - **M3 config loading:** added `src/training/config_io.py` (`load_run_config` / `save_run_config` for `{model, training}` YAML; unknown keys raise, missing keys use defaults, `betas` list→tuple).
+  - Added `configs/training/smoke.yaml` (smoke values only, not final M6 settings).
+  - Wired `--config` into `scripts/train.py`; YAML path verified end-to-end (40 steps, checkpoints, final loss 6.9248 matches the smoke trajectory).
+  - Added `tests/test_run_config.py` (4 tests).
+- **Evidence:** `pytest tests -q` → **63 passed**; `scripts/train.py --config configs/training/smoke.yaml` runs and saves checkpoints.
+- **Broke / uncertain:** YAML path uses the same `RandomTokenData` synthetic data — real data integration (shard reader) is the next M3 package. CLI flags are ignored when `--config` is given (documented in help text).
+- **Decision needed:** none.
+- **Next (M3, in order):** (1) packed-shard data loader (read `blocks_*.bin` shards + manifest); (2) validation loop + gradient accumulation; (3) BF16/FP16 mixed precision + gradient checkpointing; (4) T7 padding/masking; (5) T14 1000-step stability; (6) 100-step 8K memory test; then lab calibration T15.
