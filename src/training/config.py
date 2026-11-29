@@ -28,7 +28,7 @@ class TrainingConfig:
     grad_accum_steps: int = 1  # micro-batches per optimizer step
     val_interval: int = 0  # steps between validation runs (0 = no validation)
     val_steps: int = 5  # validation batches averaged per validation run
-    precision: str = "fp32"  # only "fp32" is implemented so far
+    precision: str = "fp32"  # "fp32" | "fp16" | "bf16" (fp16/bf16 need CUDA)
 
     def to_dict(self) -> dict:
         d = asdict(self)

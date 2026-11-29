@@ -1,0 +1,36 @@
+# FP16 + gradient-checkpointing probe (M3). Smoke/plumbing only — NOT final M6.
+# Needs a CUDA GPU. Run:
+#   .\.venv\Scripts\python.exe scripts\train.py --config configs\training\fp16_probe.yaml --data-dir data\processed\pack64_train --cuda --run-dir experiments\runs\fp16_probe
+
+model:
+  vocab_size: 32000
+  d_model: 64
+  n_heads: 4
+  n_layers: 2
+  d_ff: 128
+  rope_theta: 10000.0
+  dropout: 0.0
+  norm_eps: 1.0e-05
+  tie_embeddings: true
+  block_size: 8
+  top_k: 3
+  attention: block_sparse
+  max_seq_len: 64
+  grad_checkpoint: true
+
+training:
+  seed: 0
+  batch_size: 2
+  seq_len: 64
+  total_steps: 4
+  learning_rate: 3.0e-04
+  warmup_steps: 0
+  weight_decay: 0.1
+  grad_clip: 1.0
+  betas: [0.9, 0.95]
+  grad_accum_steps: 1
+  val_interval: 0
+  val_steps: 2
+  log_interval: 1
+  checkpoint_interval: 0
+  precision: fp16

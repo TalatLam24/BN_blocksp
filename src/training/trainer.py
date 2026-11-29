@@ -64,6 +64,12 @@ class Trainer:
         )
         self.scheduler = torch.optim.lr_scheduler.LambdaLR(self.optimizer, self._lr_lambda)
 
+        self.use_amp = device.startswith("cuda") and config.precision in {"fp16", "bf16"}
+        self.amp_dtype = torch.bfloat16 if config.precision == "bf16" else torch.float16
+        self.scaler = torch.amp.GradScaler(
+            "cuda", enabled=(self.use_amp and config.precision == "fp16")
+        )
+
         self.step = 0
         self.tokens_seen = 0
         self.best_val_loss = float("inf")
@@ -145,13 +151,21 @@ class Trainer:
 
     def _forward_backward(self, x: torch.Tensor) -> float:
         self.model.train()
-        logits = self.model(x)
-        # Causal LM: logits at position t predict token t+1.
-        loss = F.cross_entropy(
-            logits[:, :-1].reshape(-1, logits.size(-1)),
-            x[:, 1:].reshape(-1),
-        )
-        loss.backward()
+        if self.use_amp:
+            with torch.autocast(device_type=self.device, dtype=self.amp_dtype):
+                logits = self.model(x)
+                # Causal LM: logits at position t predict token t+1.
+                loss = F.cross_entropy(
+                    logits[:, :-1].reshape(-1, logits.size(-1)),
+                    x[:, 1:].reshape(-1),
+                )
+        else:
+            logits = self.model(x)
+            loss = F.cross_entropy(
+                logits[:, :-1].reshape(-1, logits.size(-1)),
+                x[:, 1:].reshape(-1),
+            )
+        self.scaler.scale(loss).backward()
         return loss.item()
 
     def _train_step(self, data, step: int) -> float:
@@ -163,8 +177,10 @@ class Trainer:
             x = data.batch_at_step(step * accum + m).to(self.device)
             total_loss += self._forward_backward(x)
         if self.config.grad_clip > 0:
+            self.scaler.unscale_(self.optimizer)
             nn.utils.clip_grad_norm_(self.model.parameters(), self.config.grad_clip)
-        self.optimizer.step()
+        self.scaler.step(self.optimizer)
+        self.scaler.update()
         self.scheduler.step()
         return total_loss / accum
 
@@ -192,6 +208,7 @@ class Trainer:
             "model": self.model.state_dict(),
             "optimizer": self.optimizer.state_dict(),
             "scheduler": self.scheduler.state_dict(),
+            "scaler": self.scaler.state_dict(),
             "step": self.step,
             "tokens_seen": self.tokens_seen,
             "best_val_loss": self.best_val_loss,
@@ -220,6 +237,8 @@ class Trainer:
         self.model.load_state_dict(state["model"])
         self.optimizer.load_state_dict(state["optimizer"])
         self.scheduler.load_state_dict(state["scheduler"])
+        if "scaler" in state:
+            self.scaler.load_state_dict(state["scaler"])
         self.step = state["step"]
         self.tokens_seen = state["tokens_seen"]
         self.best_val_loss = state["best_val_loss"]

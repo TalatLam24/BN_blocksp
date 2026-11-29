@@ -24,6 +24,7 @@ class ModelConfig:
     top_k: int = 3
     attention: str = "dense"  # "dense" | "block_sparse"
     max_seq_len: int = 8192
+    grad_checkpoint: bool = False
 
     @property
     def head_dim(self) -> int:

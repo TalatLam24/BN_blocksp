@@ -393,3 +393,17 @@
 - **Broke / uncertain:** accumulation equivalence only verified for identical micro-batches; real batches will differ (correct averaging still applies). Validation uses sequential first-N val blocks (no shuffle) — fine for now, shuffle/epoch logic comes with the real data pipeline polish.
 - **Decision needed:** none.
 - **Next:** BF16/FP16 mixed precision + gradient checkpointing; then T7 padding/masking; T14; 8K memory test.
+
+## 2026-11-29 — M3 mixed precision + gradient checkpointing
+
+- **Milestone:** M3 (training harness), memory-efficiency features.
+- **Done:**
+  - `ModelConfig.grad_checkpoint` + `Transformer.forward` wraps layers in `torch.utils.checkpoint.checkpoint(..., use_reentrant=False)` during training.
+  - `Trainer` AMP: `precision=fp16|bf16` uses `torch.autocast` on CUDA; `GradScaler` enabled only for fp16 (bf16 needs no scaling); scaler state saved/loaded in checkpoints so fp16 resume keeps its scale factor.
+  - Added `configs/training/fp16_probe.yaml` (fp16 + grad checkpoint, seq_len 64).
+  - Added `tests/test_mixed_precision.py` (5): checkpointed forward matches plain forward; checkpointed backward produces finite grads; fp16/bf16/fp16+checkpoint CUDA training runs finite (cuda tests skip when unavailable).
+  - CLI end-to-end on home GPU with real packed data: fp16 + checkpoint, 4 steps, loss 10.3754 final (init ≈ ln(32000)).
+- **Evidence:** `pytest tests -q` → **76 passed** (all 5 mixed-precision tests ran on the home CUDA GPU); fp16_probe on `pack64_train`.
+- **Broke / uncertain:** bf16 test passed on the home GPU, which is unexpected for a GTX 1660 (bf16 usually unsupported) — torch may be emulating; the lab RTX 3060 test remains the real bf16 check. AMP correctness beyond "finite" is not deeply verified (no vs-fp32 loss comparison); acceptable for now, revisit if a run diverges.
+- **Decision needed:** none.
+- **Next:** T7 padding/masking; then T14 1000-step stability; 100-step 8K memory test; lab calibration T15.

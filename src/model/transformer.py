@@ -12,6 +12,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import torch.utils.checkpoint
 
 from .block_sparse import BlockSparseAttention
 from .components import RMSNorm, apply_rope, precompute_rope
@@ -137,7 +138,12 @@ class Transformer(nn.Module):
     ) -> torch.Tensor:
         x = self.tok_emb(idx)
         for layer in self.layers:
-            x = layer(x, block_ranges, force_all)
+            if self.config.grad_checkpoint and self.training:
+                x = torch.utils.checkpoint.checkpoint(
+                    layer, x, block_ranges, force_all, use_reentrant=False
+                )
+            else:
+                x = layer(x, block_ranges, force_all)
         x = self.norm(x)
         if self.lm_head is None:
             return F.linear(x, self.tok_emb.weight)
