@@ -26,3 +26,15 @@ def segment_sentences(text: str) -> list[str]:
     if not spans:
         return [text]
     return spans
+
+
+def sample_sentences(doc_sentences: list[list[str]], n: int) -> list[str]:
+    """Evenly sample up to n sentences across documents, in document order."""
+    flat = [s for doc in doc_sentences for s in doc]
+    if n <= 0 or not flat:
+        return []
+    if len(flat) <= n:
+        return flat
+    step = len(flat) / n
+    idxs = sorted({min(len(flat) - 1, int(i * step)) for i in range(n)})
+    return [flat[i] for i in idxs]

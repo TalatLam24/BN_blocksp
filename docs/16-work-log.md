@@ -323,3 +323,28 @@
 - **Broke / uncertain:** packing is concatenate-and-cut with `<eos>` between docs but no cross-doc attention mask yet — that mask is T7 (M3). Long docs are split across blocks without an intermediate `<eos>` (only the true doc end gets `<eos>`), which matches M2-D10 "carry no partial doc across split boundaries"; confirm during M3 masking work. Trailing block per shard is dropped, not padded.
 - **Decision needed:** none for the scaffold. Real full-corpus packing waits for final clean/segment/dedup/split runs on the full corpus.
 - **Next:** real-data pipeline runs (clean/segment audit on real Bangla sample, dedup/split validation, then full pack), plus the ~200-sentence segmentation audit.
+
+## 2026-11-29 — Real-data pipeline run + segmentation audit + T11
+
+- **Milestone:** M2 (corpus/tokenizer), WP2/WP3/WP4/WP5 real run on IndicCorp pilot sample.
+- **Done:**
+  - Made clean/segment stages JSONL-aware (read `text`/`sentences` fields, preserve doc_id).
+  - Added `--stage audit` to `scripts/preprocess.py`: reports sentence counts, length stats, ending-punctuation counts, long-sentence list count, and writes a ~200-sentence evenly-sampled `audit_report.txt`.
+  - Added `sample_sentences()` to `src/data/segment.py` and `write_split_files()` to `src/data/split.py`.
+  - Added `tests/test_split_leakage.py` (T11): split files are disjoint and complete, no intra-split duplicates. New segment sampling tests.
+  - Ran the full pipeline on the 200k-row IndicCorp sample:
+
+  | stage | result |
+  |---|---|
+  | clean | kept=99,682 dropped=100,318 (mostly empty rows) |
+  | segment | docs=99,682 sentences=371,939 |
+  | audit | mean_len=78.6 chars; 856 sentences >500 chars (max 13,621); endings danda=317,661 question=8,806 exclam=7,717 other=37,755 |
+  | dedup (exact) | kept=98,610, exact_dupes=1,072 |
+  | split (seed 0) | train=96,622 val=1,024 test=964 |
+  | pack train @8192 | 690 blocks, 5,652,480 tokens, 2 shards, dropped tail 6,129 |
+
+  - Leakage check on real split files: **PASS** (0 overlapping doc_ids, 98,610 written = deduped total).
+- **Evidence:** `pytest tests -q` → **56 passed**; `data/processed/segmented/audit_report.txt` written (200 Bangla sentences for manual review); pack manifest hashes recorded.
+- **Broke / uncertain:** audit shows real segmentation issues to review manually: sentence #3 in the sample is a lone quote mark; 856 sentences exceed 500 chars (unsegmented runs); ~10% of spans lack an ending mark. These are exactly what the manual audit should triage; refine splitter only after reviewing.
+- **Decision needed:** user reviews `data/processed/segmented/audit_report.txt` (200 sentences) and lists bad splits; we then decide whether first-pass danda splitter is acceptable or needs abbreviation/quote guards.
+- **Next:** user audit of the 200-sentence report; then final full-corpus runs (download full ben_Beng + VĀCASPATI + C4-en subsample on lab or home), re-audit, full pack, M2 freeze report.

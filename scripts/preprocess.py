@@ -24,8 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.data.clean import clean_text
 from src.data.dedup import dedup_documents
 from src.data.pack import pack_and_write, save_manifest
-from src.data.segment import segment_sentences
-from src.data.split import split_documents
+from src.data.segment import sample_sentences, segment_sentences
+from src.data.split import split_documents, write_split_files
 
 
 SYNTHETIC_SAMPLE = [
@@ -68,7 +68,7 @@ def _clean(args: argparse.Namespace) -> None:
     kept = 0
     dropped = 0
     with out_path.open("w", encoding="utf-8") as f:
-        for i, text in enumerate(_iter_input_docs(args)):
+        for doc_id, text in _load_docs(args):
             cleaned = clean_text(
                 text,
                 target_script=args.target_script,
@@ -79,7 +79,7 @@ def _clean(args: argparse.Namespace) -> None:
             if cleaned is None:
                 dropped += 1
                 continue
-            f.write(json.dumps({"doc_id": i, "text": cleaned}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"doc_id": doc_id, "text": cleaned}, ensure_ascii=False) + "\n")
             kept += 1
 
     print(f"clean: kept={kept} dropped={dropped}")
@@ -99,14 +99,14 @@ def _segment(args: argparse.Namespace) -> None:
     with out_path.open("w", encoding="utf-8") as f, (
         audit_path.open("w", encoding="utf-8") if audit_path else open(Path(os.devnull), "w", encoding="utf-8")
     ) as af:
-        for i, text in enumerate(_iter_input_docs(args)):
+        for doc_id, text in _load_docs(args):
             sentences = segment_sentences(text)
-            f.write(json.dumps({"doc_id": i, "sentences": sentences}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"doc_id": doc_id, "sentences": sentences}, ensure_ascii=False) + "\n")
             doc_count += 1
             sentence_count += len(sentences)
 
             if audit_path and audit_written < args.audit_sample:
-                af.write(f"# doc {i}\n")
+                af.write(f"# doc {doc_id}\n")
                 for s in sentences:
                     af.write(s + "\n")
                 af.write("\n")
@@ -116,6 +116,77 @@ def _segment(args: argparse.Namespace) -> None:
     print(f"wrote -> {out_path}")
     if audit_path:
         print(f"wrote audit -> {audit_path}")
+
+
+def _audit(args: argparse.Namespace) -> None:
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    doc_sentences: list[list[str]] = []
+    source = "synthetic"
+    if args.synthetic:
+        doc_sentences = [segment_sentences(t) for t in SYNTHETIC_SAMPLE]
+    else:
+        source = args.input
+        path = Path(args.input)
+        if path.suffix == ".jsonl":
+            for line in path.read_text(encoding="utf-8").split("\n"):
+                line = line.strip()
+                if not line:
+                    continue
+                obj = json.loads(line)
+                if "sentences" in obj:
+                    doc_sentences.append([str(s) for s in obj["sentences"]])
+                elif obj.get("text"):
+                    doc_sentences.append(segment_sentences(obj["text"]))
+                if args.limit_docs and len(doc_sentences) >= args.limit_docs:
+                    break
+        else:
+            doc_sentences = [segment_sentences(t) for t in _iter_input_docs(args)]
+
+    flat = [s for doc in doc_sentences for s in doc]
+    lens = [len(s) for s in flat]
+    endings = {"danda": 0, "question": 0, "exclamation": 0, "other": 0}
+    for s in flat:
+        last = s[-1] if s else ""
+        if last == "।":
+            endings["danda"] += 1
+        elif last == "?":
+            endings["question"] += 1
+        elif last == "!":
+            endings["exclamation"] += 1
+        else:
+            endings["other"] += 1
+    long_sentences = [s for s in flat if len(s) > 500]
+
+    n_sample = args.audit_sample if args.audit_sample > 0 else 200
+    sample = sample_sentences(doc_sentences, n_sample)
+
+    report_path = out_dir / "audit_report.txt"
+    lines = [
+        "Bangla sentence-segmentation audit",
+        f"input: {source}",
+        f"docs: {len(doc_sentences)}",
+        f"sentences: {len(flat)}",
+        (
+            "sentence lengths (chars): "
+            f"min={min(lens) if lens else 0} "
+            f"mean={round(sum(lens) / len(lens), 1) if lens else 0} "
+            f"max={max(lens) if lens else 0}"
+        ),
+        f"long sentences (>500 chars): {len(long_sentences)}",
+        f"sentence endings: {endings}",
+        "",
+        f"--- sampled sentences ({len(sample)}) ---",
+    ]
+    for i, s in enumerate(sample, 1):
+        lines.append(f"{i}. {s}")
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    print(f"audit: docs={len(doc_sentences)} sentences={len(flat)} "
+          f"mean_len={round(sum(lens) / len(lens), 1) if lens else 0} "
+          f"long={len(long_sentences)} endings={endings}")
+    print(f"wrote -> {report_path}")
 
 
 def _load_docs(args: argparse.Namespace) -> list[tuple[str, str]]:
@@ -170,17 +241,7 @@ def _split(args: argparse.Namespace) -> None:
     doc_ids = [doc_id for doc_id, _ in docs]
     assignment = split_documents(doc_ids, seed=args.seed, val_frac=args.val_frac, test_frac=args.test_frac)
 
-    buckets = {"train": [], "val": [], "test": []}
-    for (doc_id, text), split in zip(docs, [assignment[d] for d in doc_ids]):
-        buckets[split].append((doc_id, text))
-
-    for split, items in buckets.items():
-        path = out_dir / f"{split}.jsonl"
-        with path.open("w", encoding="utf-8") as f:
-            for doc_id, text in items:
-                f.write(json.dumps({"doc_id": doc_id, "text": text}, ensure_ascii=False) + "\n")
-
-    counts = {k: len(v) for k, v in buckets.items()}
+    counts = write_split_files(docs, assignment, out_dir)
     print(f"split seed={args.seed}: {counts}")
     print(f"wrote -> {out_dir}/{{train,val,test}}.jsonl")
 
@@ -219,7 +280,7 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", required=True, choices=["clean", "segment", "dedup", "split", "pack"])
+    parser.add_argument("--stage", required=True, choices=["clean", "segment", "dedup", "split", "pack", "audit"])
     parser.add_argument("--input", type=str, help="path to a .txt/.jsonl file or directory of .txt files")
     parser.add_argument("--synthetic", action="store_true", help="use a built-in sample")
     parser.add_argument("--output-dir", type=str, default="data/processed")
@@ -261,8 +322,10 @@ def main() -> None:
         _dedup(args)
     elif args.stage == "split":
         _split(args)
-    else:
+    elif args.stage == "pack":
         _pack(args)
+    else:
+        _audit(args)
 
 
 if __name__ == "__main__":

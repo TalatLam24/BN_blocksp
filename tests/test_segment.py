@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.data.segment import segment_sentences
+from src.data.segment import sample_sentences, segment_sentences
 
 
 def test_splits_on_danda():
@@ -22,3 +22,17 @@ def test_empty_input_returns_empty_list():
 def test_text_without_enders_is_one_span():
     text = "একটানা বাক্য শেষ চিহ্ন ছাড়া"
     assert segment_sentences(text) == [text]
+
+
+def test_sample_sentences_returns_at_most_n_in_order():
+    docs = [["a।", "b।"], ["c।"], ["d।", "e।", "f।"]]
+    sample = sample_sentences(docs, 4)
+    assert len(sample) == 4
+    flat = [s for doc in docs for s in doc]
+    assert [flat.index(s) for s in sample] == sorted(flat.index(s) for s in sample)
+
+
+def test_sample_sentences_handles_small_corpus():
+    docs = [["a।", "b।"]]
+    assert sample_sentences(docs, 10) == ["a।", "b।"]
+    assert sample_sentences(docs, 0) == []
