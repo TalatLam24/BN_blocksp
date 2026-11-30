@@ -450,3 +450,14 @@
 - **Broke / uncertain:** the reference block-sparse kernel is slow at 8K (~minutes/step); this measurement is expected to be the go/no-go that decides whether M8 (efficient kernel) comes before any real run. If a step exceeds ~20 min on the lab, the user stops and reports.
 - **Decision needed:** none until lab results are in.
 - **Next:** user runs section 14 on the lab PC and brings back the report; then decide M8-first vs proceed.
+
+## 2026-11-30 — T15 lab calibration results: NO-GO at 8K (reference kernel)
+
+- **Milestone:** M3/T15 gate.
+- **Done:** user ran `scripts/lab_calibration.py` on the RTX 3060 and brought back results:
+  - **seq 512 sanity run:** `0.100 steps/sec`, `51.3 tokens/sec`, peak alloc 717.7 MB. Final loss 10.47 (finite, sane).
+  - **8K run (3 timed steps):** CUDA **OOM during the warmup step**, after ~3:40 in. Failure inside `block_sparse.py` einsum during backward recompute: 24.31 GiB allocated by PyTorch on a 12 GB GPU.
+- **Verdict:** **NO-GO.** The reference per-token block-sparse loop is (a) ~200× too slow (51 tok/s vs the ~10k+ tok/s needed for the six-run plan) and (b) memory-hostile at 8K (per-position autograd chain blows up during checkpoint recompute).
+- **Broke / uncertain:** exact OOM mechanism not fully isolated (home scaling test at d64 without checkpoint showed modest linear memory; the blowup appears only with the lab 30M/8K/checkpoint/bf16 combination). The fix is the same either way: replace the per-token loop with a vectorized block-level implementation.
+- **Decision made:** **M8 (efficient/vectorized block-sparse kernel) is now the top priority** — before any real 8K training. The six-run plan stays on hold until the kernel passes T1–T5 correctness rechecks and a re-run of this calibration shows acceptable speed + memory.
+- **Next:** implement M8 vectorized block-sparse attention (block-level gather + batched attention, no per-token loop), recheck T1 dense-equivalence / T3 manual-gather / T5 causal, then re-run lab calibration.
