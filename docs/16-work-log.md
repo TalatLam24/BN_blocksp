@@ -461,3 +461,21 @@
 - **Broke / uncertain:** exact OOM mechanism not fully isolated (home scaling test at d64 without checkpoint showed modest linear memory; the blowup appears only with the lab 30M/8K/checkpoint/bf16 combination). The fix is the same either way: replace the per-token loop with a vectorized block-level implementation.
 - **Decision made:** **M8 (efficient/vectorized block-sparse kernel) is now the top priority** — before any real 8K training. The six-run plan stays on hold until the kernel passes T1–T5 correctness rechecks and a re-run of this calibration shows acceptable speed + memory.
 - **Next:** implement M8 vectorized block-sparse attention (block-level gather + batched attention, no per-token loop), recheck T1 dense-equivalence / T3 manual-gather / T5 causal, then re-run lab calibration.
+
+## 2026-11-30 — M8 vectorized block-sparse attention implemented
+
+- **Milestone:** M8 (efficiency), correctness rechecks T1/T3/T4/T5/T7.
+- **Done:**
+  - `BlockSparseAttention` now has two paths sharing one interface:
+    - `_forward_reference`: the original per-token loop (kept as the verified baseline; used for custom block ranges and non-divisible lengths).
+    - `_forward_vectorized` (new): block-chunked batched attention — per-chunk top-k selection over block-mean gate scores, gathered k/v, causal + validity + doc masks, softmax, scatter. No per-token Python loop.
+  - Fixed 4 implementation bugs found by the existing gates (force_all einsum arity, key-position shape, mask polarity, top-k clamp when nb==1).
+  - Added `test_vectorized_path_matches_manual_gather` (T3 for the fast path, gated + force-all).
+  - All correctness gates re-pass: T1 dense-equivalence, T2 causality, T3 manual gather (both paths), T4 own-block, T5/T7 masking, plus full suite.
+- **Evidence:**
+  - `pytest tests -q` → **86 passed in 1:51** (suite got faster because block-sparse T14/T7 now run the vectorized path).
+  - Vectorized vs per-token reference: max diff 0.0 at the attention layer (identical selection semantics).
+  - Home GTX 1660, 30M model, seq 512, fp16, no checkpoint: **1.48 steps/sec = 760 tokens/sec, peak 5175 MB** (old kernel on the faster lab 3060 did 51 tokens/sec — roughly 15×+ speedup, larger gap at longer sequences).
+- **Broke / uncertain:** at 8K the per-step cost scales ~16× vs 512 (attention ∝ L×k×bs), so the lab re-measurement is expected around a few hundred tokens/sec — much better, possibly still below the ~10k target; a Triton/CUDA flash-style kernel may still be required for the six-run plan. Memory behavior at 8K must be re-verified on the lab (the OOM path is gone in principle — no per-token autograd chain — but not yet measured).
+- **Decision needed:** none until lab re-measurement.
+- **Next:** user re-runs lab calibration (`scripts/lab_calibration.py --steps 10 --seq-len 512` then `--steps 3` at 8K); based on tokens/sec + peak memory, decide Triton kernel (M8b) vs proceed.

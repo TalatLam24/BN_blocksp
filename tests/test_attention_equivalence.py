@@ -175,3 +175,23 @@ def test_own_block_is_always_selected():
         assert not torch.allclose(out1[0, 8], out3[0, 8], atol=1e-5), (
             "position 8 did not change when its own token was perturbed"
         )
+
+
+def test_vectorized_path_matches_manual_gather():
+    """T3 (M8): the block-chunked fast path (block_ranges=None) matches the
+    manual per-token gather reference, gated and force-all."""
+    torch.manual_seed(3)
+    d_model, n_heads = 32, 4
+    L = 24
+    block_size = 8
+    layer = BlockSparseAttention(d_model, n_heads, block_size, top_k=3).eval()
+    x = torch.randn(2, L, d_model)
+    ranges = ruler_cut(L, block_size)
+
+    with torch.no_grad():
+        for force_all in (False, True):
+            got = layer(x, None, force_all)
+            ref = _manual_block_sparse(x, layer, ranges, force_all)
+            assert torch.allclose(got, ref, atol=1e-5), (
+                f"force_all={force_all}, max diff={(got - ref).abs().max()}"
+            )

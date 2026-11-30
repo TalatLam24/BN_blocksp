@@ -558,3 +558,25 @@ Do **not** push the report. Just bring the numbers home.
   must be adjusted before real runs.
 - Either way, this measurement decides the next work item. No real training
   runs happen yet.
+
+### 14.5 Re-measurement after the M8 vectorized kernel **[READY — updated 2026-11-30]**
+
+The block-sparse attention now has a vectorized fast path (no per-token loop).
+Re-run the same measurements to get the post-M8 numbers:
+
+```powershell
+cd E:\Lam\BN_blocksp
+git pull
+.\.venv\Scripts\Activate.ps1
+
+# Quick check (seq 512)
+.\.venv\Scripts\python.exe scripts\lab_calibration.py --steps 10 --seq-len 512 --batch-size 1
+
+# The 8K measurement (2 warmup + 3 timed steps)
+.\.venv\Scripts\python.exe scripts\lab_calibration.py --steps 3
+```
+
+Copy the full terminal output and `experiments\calibration_report.json` into
+Notepad and bring them home. The expected outcome: tokens/sec much higher than
+the old 51, and no OOM at 8K. The exact numbers decide whether a Triton/CUDA
+kernel (M8b) is still needed before the six-run plan.
