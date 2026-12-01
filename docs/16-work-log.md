@@ -479,3 +479,17 @@
 - **Broke / uncertain:** at 8K the per-step cost scales ~16× vs 512 (attention ∝ L×k×bs), so the lab re-measurement is expected around a few hundred tokens/sec — much better, possibly still below the ~10k target; a Triton/CUDA flash-style kernel may still be required for the six-run plan. Memory behavior at 8K must be re-verified on the lab (the OOM path is gone in principle — no per-token autograd chain — but not yet measured).
 - **Decision needed:** none until lab re-measurement.
 - **Next:** user re-runs lab calibration (`scripts/lab_calibration.py --steps 10 --seq-len 512` then `--steps 3` at 8K); based on tokens/sec + peak memory, decide Triton kernel (M8b) vs proceed.
+
+## 2026-11-30 — Lab re-measure: 1436 tok/s at 512, 8K still OOM → chunk-level checkpointing fix
+
+- **Milestone:** M8, lab calibration round 2.
+- **Done:**
+  - User re-ran calibration on the lab (with an unrelated "mobilenet" job using ~2.8 GB VRAM in parallel):
+    - seq 512: **2.805 steps/sec = 1436 tokens/sec** (vs 51 old) — 28× speedup confirmed on the 3060; peak alloc 2488 MB.
+    - 8K: OOM again, this time at the gathered-K/V concat during backward recompute (23.27 GiB allocated). Root cause identified: during the recomputed forward, the autograd graph of ALL 16 query chunks stays alive at once (~3.3 GB of gathered k/v per chunk), blowing past 12 GB.
+  - **Fix:** per-chunk gradient checkpointing in `_forward_vectorized` — each query chunk's attention is a `torch.utils.checkpoint` region during training, so at most ONE chunk's graph (~4-5 GB) is alive during backward.
+  - All gates re-pass: T1/T2/T3/T4/T7 + mixed precision (86 passed).
+  - Home memory scaling test (30M, fp16, no transformer checkpoint): L=1024 → 4.3 GB peak, L=2048 → 7.0 GB (6 GB home card overflowed into shared memory, 136 s/step — not representative of the lab).
+- **Broke / uncertain:** per-chunk graph peak is ~4-5 GB, so on the lab (12 GB, minus ~2.8 GB for the other job) the 8K run should now fit, but it will be close-ish. Speed estimate at 8K: ~300-1500 tok/s — still far from the ~10k target; the Triton/CUDA fused kernel (M8b) remains likely needed for the six-run plan. Decision after the lab numbers come back.
+- **Decision needed:** none until lab re-measurement (round 3).
+- **Next:** user re-runs `lab_calibration.py --steps 3` at 8K on the lab (ideally with the other job finished); bring back numbers.

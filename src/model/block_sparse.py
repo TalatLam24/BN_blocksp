@@ -21,6 +21,7 @@ import math
 
 import torch
 import torch.nn as nn
+import torch.utils.checkpoint
 
 from .blocks import ruler_cut
 from .components import apply_rope, precompute_rope
@@ -175,84 +176,116 @@ class BlockSparseAttention(nn.Module):
         b, H, L, dh = q.shape
         bs = self.block_size
         nb = L // bs
-        k_hist_n = min(self.top_k - 1, nb - 1)
 
         kb = k.reshape(b, H, nb, bs, dh)
         vb = v.reshape(b, H, nb, bs, dh)
         kmeans = kb.mean(dim=3)  # (b, H, nb, dh)
 
-        off = torch.arange(bs, device=q.device)  # (bs,)
-        causal_own = off[None, :] > off[:, None]  # (bs, bs): key off > query off
-        bidx = torch.arange(b, device=q.device).view(b, 1, 1, 1)
-        hidx = torch.arange(H, device=q.device).view(1, H, 1, 1)
-
         out = torch.zeros(b, H, L, dh, device=q.device, dtype=q.dtype)
 
         for c in range(nb):
             s = c * bs
-            qc = q[:, :, s : s + bs, :]  # (b, H, bs, dh)
-
-            if force_all:
-                K = k[:, :, : (c + 1) * bs, :]  # (b, H, (c+1)*bs, dh)
-                V = v[:, :, : (c + 1) * bs, :]
-                att = torch.einsum("bhld,bhsd->bhls", qc, K) / math.sqrt(dh)
-                key_pos = torch.arange((c + 1) * bs, device=q.device)[None, None, None, :]
-                query_pos = (s + off)[None, None, :, None]
-                mask = key_pos > query_pos
-                if doc_start is not None:
-                    allowed = key_pos >= doc_start[:, None, s : s + bs, None]
-                    mask = mask | ~allowed
+            qc = q[:, :, s : s + bs, :]
+            if self.training:
+                # Checkpoint each chunk so the autograd graph keeps only one
+                # chunk's intermediates alive during backward (the gathered
+                # k/v tensors are large at 8K).
+                chunk_out = torch.utils.checkpoint.checkpoint(
+                    self._chunk_attention,
+                    qc,
+                    kb,
+                    vb,
+                    kmeans,
+                    c,
+                    force_all,
+                    doc_start,
+                    s,
+                    use_reentrant=False,
+                )
             else:
-                # Gate scores against every block's mean key, per position.
-                scores = torch.einsum("bhld,bhjd->bhlj", qc, kmeans)  # (b,H,bs,nb)
-                accessible = torch.arange(nb, device=q.device)[None, :] < c
-                scores = scores.masked_fill(~accessible[None, None, :], float("-inf"))
-
-                if k_hist_n > 0:
-                    topk_scores, topk_idx = scores.topk(k_hist_n, dim=-1)  # (b,H,bs,k)
-                    valid = topk_scores != float("-inf")  # (b,H,bs,k)
-                else:
-                    topk_idx = torch.empty(b, H, bs, 0, dtype=torch.long, device=q.device)
-                    valid = torch.empty(b, H, bs, 0, dtype=torch.bool, device=q.device)
-
-                # Gather selected history blocks: (b, H, bs, k, bs, dh)
-                idx_b = bidx.expand(b, H, bs, k_hist_n)
-                idx_h = hidx.expand(b, H, bs, k_hist_n)
-                kh = kb[idx_b, idx_h, topk_idx]
-                vh = vb[idx_b, idx_h, topk_idx]
-
-                # Own block (full, causal-masked): (b, H, bs, 1, bs, dh)
-                own = torch.full((b, H, bs, 1), c, dtype=torch.long, device=q.device)
-                own_b = bidx.expand(b, H, bs, 1)
-                own_h = hidx.expand(b, H, bs, 1)
-                ko = kb[own_b, own_h, own]
-                vo = vb[own_b, own_h, own]
-
-                K = torch.cat([kh, ko], dim=3).reshape(b, H, bs, k_hist_n * bs + bs, dh)
-                V = torch.cat([vh, vo], dim=3).reshape(b, H, bs, k_hist_n * bs + bs, dh)
-
-                att = torch.einsum("bhld,bhlsd->bhls", qc, K) / math.sqrt(dh)
-
-                # History-slot validity (selected blocks must be real history).
-                hist_invalid = (~valid)[:, :, :, :, None].expand(b, H, bs, k_hist_n, bs)
-                hist_invalid = hist_invalid.reshape(b, H, bs, k_hist_n * bs)
-                causal_own_full = causal_own[None, None].expand(b, H, bs, bs)
-                mask = torch.cat([hist_invalid, causal_own_full], dim=3)
-
-                # Document mask: key position per slot must be >= doc start.
-                hist_keypos = topk_idx[:, :, :, :, None] * bs + off[None, None, None, None, :]
-                own_keypos = (c * bs + off).expand(b, H, bs, 1, bs)
-                key_pos = torch.cat([hist_keypos, own_keypos], dim=3)
-                key_pos = key_pos.reshape(b, H, bs, k_hist_n * bs + bs)
-                if doc_start is not None:
-                    allowed = key_pos >= doc_start[:, None, s : s + bs, None]
-                    mask = mask | ~allowed
-
-            att = att.masked_fill(mask, float("-inf"))
-            w = torch.softmax(att, dim=-1)
-            if force_all:
-                out[:, :, s : s + bs, :] = torch.einsum("bhls,bhsd->bhld", w, V)
-            else:
-                out[:, :, s : s + bs, :] = torch.einsum("bhls,bhlsd->bhld", w, V)
+                chunk_out = self._chunk_attention(qc, kb, vb, kmeans, c, force_all, doc_start, s)
+            out[:, :, s : s + bs, :] = chunk_out
 
         return out
+
+    def _chunk_attention(
+        self,
+        qc: torch.Tensor,
+        kb: torch.Tensor,
+        vb: torch.Tensor,
+        kmeans: torch.Tensor,
+        c: int,
+        force_all: bool,
+        doc_start: torch.Tensor | None,
+        s: int,
+    ) -> torch.Tensor:
+        """One query-block chunk of block-sparse attention. Returns (b,H,bs,dh)."""
+        b, H, bs, dh = qc.shape
+        nb = kb.shape[2]
+        k_hist_n = min(self.top_k - 1, nb - 1)
+
+        off = torch.arange(bs, device=qc.device)
+        causal_own = off[None, :] > off[:, None]
+        bidx = torch.arange(b, device=qc.device).view(b, 1, 1, 1)
+        hidx = torch.arange(H, device=qc.device).view(1, H, 1, 1)
+
+        if force_all:
+            K = kb.reshape(b, H, nb * bs, dh)[:, :, : (c + 1) * bs, :]
+            V = vb.reshape(b, H, nb * bs, dh)[:, :, : (c + 1) * bs, :]
+            att = torch.einsum("bhld,bhsd->bhls", qc, K) / math.sqrt(dh)
+            key_pos = torch.arange((c + 1) * bs, device=qc.device)[None, None, None, :]
+            query_pos = (s + off)[None, None, :, None]
+            mask = key_pos > query_pos
+            if doc_start is not None:
+                allowed = key_pos >= doc_start[:, None, s : s + bs, None]
+                mask = mask | ~allowed
+        else:
+            scores = torch.einsum("bhld,bhjd->bhlj", qc, kmeans)  # (b,H,bs,nb)
+            accessible = torch.arange(nb, device=qc.device)[None, :] < c
+            scores = scores.masked_fill(~accessible[None, None, :], float("-inf"))
+
+            if k_hist_n > 0:
+                topk_scores, topk_idx = scores.topk(k_hist_n, dim=-1)  # (b,H,bs,k)
+                valid = topk_scores != float("-inf")  # (b,H,bs,k)
+            else:
+                topk_idx = torch.empty(b, H, bs, 0, dtype=torch.long, device=qc.device)
+                valid = torch.empty(b, H, bs, 0, dtype=torch.bool, device=qc.device)
+
+            # Gather selected history blocks: (b, H, bs, k, bs, dh)
+            idx_b = bidx.expand(b, H, bs, k_hist_n)
+            idx_h = hidx.expand(b, H, bs, k_hist_n)
+            kh = kb[idx_b, idx_h, topk_idx]
+            vh = vb[idx_b, idx_h, topk_idx]
+
+            # Own block (full, causal-masked): (b, H, bs, 1, bs, dh)
+            own = torch.full((b, H, bs, 1), c, dtype=torch.long, device=qc.device)
+            own_b = bidx.expand(b, H, bs, 1)
+            own_h = hidx.expand(b, H, bs, 1)
+            ko = kb[own_b, own_h, own]
+            vo = vb[own_b, own_h, own]
+
+            K = torch.cat([kh, ko], dim=3).reshape(b, H, bs, k_hist_n * bs + bs, dh)
+            V = torch.cat([vh, vo], dim=3).reshape(b, H, bs, k_hist_n * bs + bs, dh)
+
+            att = torch.einsum("bhld,bhlsd->bhls", qc, K) / math.sqrt(dh)
+
+            # History-slot validity (selected blocks must be real history).
+            hist_invalid = (~valid)[:, :, :, :, None].expand(b, H, bs, k_hist_n, bs)
+            hist_invalid = hist_invalid.reshape(b, H, bs, k_hist_n * bs)
+            causal_own_full = causal_own[None, None].expand(b, H, bs, bs)
+            mask = torch.cat([hist_invalid, causal_own_full], dim=3)
+
+            # Document mask: key position per slot must be >= doc start.
+            hist_keypos = topk_idx[:, :, :, :, None] * bs + off[None, None, None, None, :]
+            own_keypos = (c * bs + off).expand(b, H, bs, 1, bs)
+            key_pos = torch.cat([hist_keypos, own_keypos], dim=3)
+            key_pos = key_pos.reshape(b, H, bs, k_hist_n * bs + bs)
+            if doc_start is not None:
+                allowed = key_pos >= doc_start[:, None, s : s + bs, None]
+                mask = mask | ~allowed
+
+        att = att.masked_fill(mask, float("-inf"))
+        w = torch.softmax(att, dim=-1)
+        if force_all:
+            return torch.einsum("bhls,bhsd->bhld", w, V)
+        return torch.einsum("bhls,bhlsd->bhld", w, V)
