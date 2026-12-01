@@ -562,7 +562,13 @@ Do **not** push the report. Just bring the numbers home.
 ### 14.5 Re-measurement after the M8 vectorized kernel **[READY — updated 2026-11-30]**
 
 The block-sparse attention now has a vectorized fast path (no per-token loop).
-Re-run the same measurements to get the post-M8 numbers:
+
+**Round 2 already ran (2026-11-30):** seq 512 gave **1436 tokens/sec** (28× the
+old 51) at 2488 MB peak. The 8K run still OOM'd because all 16 chunk graphs
+stayed alive during backward; that is now fixed with per-chunk gradient
+checkpointing (pushed in `9660c43`).
+
+**Round 3 — run the same two measurements again with the fix:**
 
 ```powershell
 cd E:\Lam\BN_blocksp
@@ -576,7 +582,12 @@ git pull
 .\.venv\Scripts\python.exe scripts\lab_calibration.py --steps 3
 ```
 
-Copy the full terminal output and `experiments\calibration_report.json` into
-Notepad and bring them home. The expected outcome: tokens/sec much higher than
-the old 51, and no OOM at 8K. The exact numbers decide whether a Triton/CUDA
-kernel (M8b) is still needed before the six-run plan.
+Run these **with no other GPU job active if possible** (last time an unrelated
+job held ~2.8 GB; the 8K run needs that headroom). Copy the full terminal
+output and `experiments\calibration_report.json` into Notepad and bring them
+home.
+
+Expected: the 8K run completes without OOM (peak ~5-7 GB) and reports
+tokens/sec — probably a few hundred to ~1500. If it is still far below
+~10,000, the Triton/CUDA fused kernel (M8b) is the next work item before the
+six-run plan.
