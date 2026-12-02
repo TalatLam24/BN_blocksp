@@ -513,3 +513,16 @@
   - Eager chunk benchmark (the M8 torch fast path, one 512-query chunk): **83 ms/chunk on home** — torch-op overhead dominates (a fused kernel should do the same math in ~1-2 ms).
 - **Decision made:** **M8b = hand-written Triton kernels for block-sparse attention** (forward + backward), no Inductor, no nvcc/MSVC toolchain needed. Falls back to the verified torch paths for custom ranges/odd lengths. The kernels target the exact reference semantics (top-k gate, own block, causal, doc mask) so T1/T3/T7 gates stay valid.
 - **Next:** implement Triton forward kernel (block-gated attention with online softmax), verify vs torch reference on home GPU; then backward kernels; then integrate with fallback; re-run all gates; lab re-measurement.
+
+## 2026-12-02 — M8b forward-kernel PoC: correct, 7.2x faster than eager
+
+- **Milestone:** M8b PoC gate.
+- **Done:**
+  - Triton forward kernel for block-sparse attention (gated mode) built and verified against the torch reference on the home GPU:
+    - max_abs_diff **0.00049** at seq 512 / 2048 / 8192 (pure fp16 rounding) — identical selection, causal, doc-mask semantics.
+  - Kernel design: one program per (b, h, chunk, query-tile); per-position top-k gate computed in torch (shared with reference); kernel does gathered key loads + online softmax (flash-style, no materialized intermediates) + batched `tl.dot` (Triton 3.9 supports 3D batched dots) for scores and value-accumulation; own block uses plain 2D tensor-core dots.
+  - Bugs found and fixed along the way: Triton has no list comprehensions; `(BM,)` broadcasts column-wise (must use `[:, None]`); online-softmax needs `m = m_new` reassignment and `acc *= alpha` rescaling; query-position double-count in `qpos = s + i`.
+  - Speed at 8K (home GTX 1660, fp16): **176 ms/layer forward** (best config BM=32/BN=16/DC=16/warps=4/stages=1) vs torch eager ≈ 1.34 s/layer → **7.6x**; at seq 2048: 47 ms/layer vs 337 ms = **7.2x**. Sweep plateau: ~73 GB/s effective vs 192 GB/s peak — gather-latency-bound (Turing's 64 KB shared memory limits tile sizes; Ampere has more).
+- **Verdict:** PoC gate PASSED — correct and clearly faster, but forward-only is not enough: with torch backward unchanged a training step would only go ~407 → ~480 tok/s. The win comes from the Triton backward. Lab projection with fwd+bwd: ~0.6-1.5 s/step at 8K → roughly 3-7k tokens/sec (vs current 407).
+- **Decision made:** continue M8b — implement the Triton backward kernel (dq/dk/dv via recomputed softmax with saved m/l stats), then integrate as an autograd Function with torch fallback, pass all 86 tests, and re-measure on the lab.
+- **Next:** backward kernel + integration + gates.
