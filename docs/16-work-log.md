@@ -493,3 +493,23 @@
 - **Broke / uncertain:** per-chunk graph peak is ~4-5 GB, so on the lab (12 GB, minus ~2.8 GB for the other job) the 8K run should now fit, but it will be close-ish. Speed estimate at 8K: ~300-1500 tok/s — still far from the ~10k target; the Triton/CUDA fused kernel (M8b) remains likely needed for the six-run plan. Decision after the lab numbers come back.
 - **Decision needed:** none until lab re-measurement (round 3).
 - **Next:** user re-runs `lab_calibration.py --steps 3` at 8K on the lab (ideally with the other job finished); bring back numbers.
+
+## 2026-12-01 — Lab round 3: 8K completes, 407 tok/s → speed still NO-GO (M8b next)
+
+- **Milestone:** M8/T15 gate.
+- **Done:** user re-ran calibration with the chunk-checkpoint fix:
+  - seq 512: 2.421 steps/sec = **1239 tokens/sec**, peak 2493 MB.
+  - **8K: COMPLETED.** 3 timed steps, 0.050 steps/sec = **407 tokens/sec**, peak allocated 7069 MB (of 12.3 GB). Final loss 10.4812 (finite). No OOM.
+- **Verdict:** memory is **SOLVED** (7.1 GB at 8K). Speed is **still NO-GO** for the six-run plan: 407 tok/s vs the ~10k target means one ~1B-token run would take ~28 full days (months of lab sessions). The bottleneck is torch-op overhead: per-chunk gathers/cats/einsums (77 GB memory traffic per step) instead of fused compute (theoretical fused-kernel floor is tens of thousands of tok/s).
+- **Decision made:** **M8b — fused block-sparse kernel — is the next work item.** First cheap attempt: `torch.compile`/Inductor on the chunk attention (Windows support is partial; measure before committing). If that fails to reach the target, a CUDA extension (nvcc) is the fallback. Six-run plan remains on hold.
+- **Next:** torch.compile benchmark of the chunk kernel on the home GPU; record numbers; then decide Inductor vs CUDA extension vs accept-slower-plan.
+
+## 2026-12-01 — Triton confirmed working on Windows (M8b path opens)
+
+- **Milestone:** M8b (fused kernel).
+- **Done:**
+  - `torch.compile`/Inductor fails on Windows (needs Triton; triton-windows 3.9 installed but its API is incompatible with torch 2.6's Inductor).
+  - **Raw Triton kernels DO work**: installed `triton-windows==3.9.0.post30` (73 MB wheel); a handwritten `@triton.jit` vector-add kernel compiled and ran correctly on the home GTX 1660 (`triton kernel OK: True`).
+  - Eager chunk benchmark (the M8 torch fast path, one 512-query chunk): **83 ms/chunk on home** — torch-op overhead dominates (a fused kernel should do the same math in ~1-2 ms).
+- **Decision made:** **M8b = hand-written Triton kernels for block-sparse attention** (forward + backward), no Inductor, no nvcc/MSVC toolchain needed. Falls back to the verified torch paths for custom ranges/odd lengths. The kernels target the exact reference semantics (top-k gate, own block, causal, doc mask) so T1/T3/T7 gates stay valid.
+- **Next:** implement Triton forward kernel (block-gated attention with online softmax), verify vs torch reference on home GPU; then backward kernels; then integrate with fallback; re-run all gates; lab re-measurement.
