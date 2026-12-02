@@ -526,3 +526,16 @@
 - **Verdict:** PoC gate PASSED — correct and clearly faster, but forward-only is not enough: with torch backward unchanged a training step would only go ~407 → ~480 tok/s. The win comes from the Triton backward. Lab projection with fwd+bwd: ~0.6-1.5 s/step at 8K → roughly 3-7k tokens/sec (vs current 407).
 - **Decision made:** continue M8b — implement the Triton backward kernel (dq/dk/dv via recomputed softmax with saved m/l stats), then integrate as an autograd Function with torch fallback, pass all 86 tests, and re-measure on the lab.
 - **Next:** backward kernel + integration + gates.
+
+## 2026-12-02 — M8b backward kernel + full integration (86 tests, identical loss trajectories)
+
+- **Milestone:** M8b complete (PoC → integrated).
+- **Done:**
+  - **Triton backward kernel** (flash-style, one kernel per query tile): recomputes scores from saved m/l, computes D = dO·O, then dq (gather) and dk/dv (fp16 atomic scatter). Verified vs torch autograd: dq 5e-5, dk 5.5e-4, dv 2.4e-3 max abs diff.
+  - **Integration:** `src/model/triton_bsa.py` — `BlockSparseTritonFn` autograd Function + eligibility check; `BlockSparseAttention._forward_vectorized` uses it for gated mode, fp16/bf16, CUDA, with the torch path (incl. per-chunk checkpointing) as automatic fallback. Forward saves only q/k/v/o/m/l/topk/valid/doc (~76 MB/layer).
+  - **Two latent dtype bugs fixed:** `precompute_rope` ignored its dtype arg (scalar-pow promotion → fp32 rope → fp32 attention under autocast, silently disabling AMP for the attention) and `RMSNorm` upcast to fp32 (python-float eps). Both now keep the model dtype; RoPE is computed in the q/k dtype. This also makes the OLD torch path run true fp16/bf16 attention under autocast instead of fp32 — the main reason lab 8K steps were ~20 s.
+  - **Verification:** all 86 tests pass. 10-step training comparison (fp32 master + autocast fp16, grad checkpoint on): triton and torch paths produce **identical losses to 4 decimals** (10.4958 → 8.2724, no NaN).
+  - **Home end-to-end (30M, fp16 AMP, grad checkpoint):** L=1024 → 0.81 s/step (1,264 tok/s, 876 MB peak); L=2048 → 2.19 s/step (935 tok/s, 1,259 MB peak). vs old torch path ~4 s/step at 1024. Memory is now dominated by fp32 master weights + optimizer, not attention intermediates.
+- **Uncertain / honest projection:** 8K lab estimate ≈ 1.2-1.5k tok/s (vs 407 now) — the backward's atomic scatter (~800 ms/layer at 8K on home) and fp32 non-attention ops bound it. A key-centric no-atomic backward could add ~1.5-2×, but the six-run plan at 2-4B tokens/run still needs a realistic scope decision after the lab measurement.
+- **Decision needed:** lab re-measurement (round 4) after installing `triton-windows` in the lab venv; then decide run scope vs further kernel work.
+- **Next:** user installs `pip install triton-windows` in the lab venv, pulls, and re-runs calibration (512 + 8K); bring back numbers.

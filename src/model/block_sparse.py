@@ -25,6 +25,7 @@ import torch.utils.checkpoint
 
 from .blocks import ruler_cut
 from .components import apply_rope, precompute_rope
+from .triton_bsa import BlockSparseTritonFn, triton_bsa_eligible
 
 
 class BlockSparseAttention(nn.Module):
@@ -73,7 +74,10 @@ class BlockSparseAttention(nn.Module):
         k = self.wk(x).view(b, L, H, dh).transpose(1, 2)
         v = self.wv(x).view(b, L, H, dh).transpose(1, 2)
 
-        cos, sin = precompute_rope(dh, L, self.rope_theta, x.device, x.dtype)
+        # RoPE in the attention operand dtype (under autocast q/k are fp16/bf16
+        # even when the model parameters are fp32; a rope computed from
+        # x.dtype would upcast them and silently disable the fast paths).
+        cos, sin = precompute_rope(dh, L, self.rope_theta, x.device, q.dtype)
         q = apply_rope(q, cos, sin)
         k = apply_rope(k, cos, sin)
 
@@ -176,10 +180,25 @@ class BlockSparseAttention(nn.Module):
         b, H, L, dh = q.shape
         bs = self.block_size
         nb = L // bs
+        k_hist_n = min(self.top_k - 1, nb - 1)
 
         kb = k.reshape(b, H, nb, bs, dh)
         vb = v.reshape(b, H, nb, bs, dh)
         kmeans = kb.mean(dim=3)  # (b, H, nb, dh)
+
+        # M8b fused Triton path (gated mode only; everything else falls back).
+        if not force_all and triton_bsa_eligible(q, k):
+            topk_idx, valid = self._gate_all_chunks(q, kmeans, nb, bs, k_hist_n)
+            if doc_start is not None:
+                doc = doc_start.to(device=q.device, dtype=torch.int64).contiguous()
+                has_doc = True
+            else:
+                doc = torch.zeros(b, L, dtype=torch.int64, device=q.device)
+                has_doc = False
+            return BlockSparseTritonFn.apply(
+                q.contiguous(), k.contiguous(), v.contiguous(),
+                topk_idx, valid.to(torch.int8), doc, has_doc,
+            )
 
         out = torch.zeros(b, H, L, dh, device=q.device, dtype=q.dtype)
 
@@ -207,6 +226,31 @@ class BlockSparseAttention(nn.Module):
             out[:, :, s : s + bs, :] = chunk_out
 
         return out
+
+    def _gate_all_chunks(
+        self,
+        q: torch.Tensor,
+        kmeans: torch.Tensor,
+        nb: int,
+        bs: int,
+        k_hist_n: int,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Per-chunk top-k gate for all chunks (same math as _chunk_attention)."""
+        b, H, L, _ = q.shape
+        qd = q.detach()
+        kmeans_d = kmeans.detach()
+        topk_idx = torch.empty(b, H, nb, bs, k_hist_n, dtype=torch.long, device=q.device)
+        valid = torch.empty(b, H, nb, bs, k_hist_n, dtype=torch.bool, device=q.device)
+        for c in range(nb):
+            qc = qd[:, :, c * bs : (c + 1) * bs, :]
+            scores = torch.einsum("bhld,bhjd->bhlj", qc, kmeans_d)  # (b,H,bs,nb)
+            accessible = torch.arange(nb, device=q.device)[None, :] < c
+            scores = scores.masked_fill(~accessible[None, None, :], float("-inf"))
+            if k_hist_n > 0:
+                topk_scores, tki = scores.topk(k_hist_n, dim=-1)  # (b,H,bs,k)
+                topk_idx[:, :, c] = tki
+                valid[:, :, c] = topk_scores != float("-inf")
+        return topk_idx, valid
 
     def _chunk_attention(
         self,

@@ -568,12 +568,19 @@ old 51) at 2488 MB peak. The 8K run still OOM'd because all 16 chunk graphs
 stayed alive during backward; that is now fixed with per-chunk gradient
 checkpointing (pushed in `9660c43`).
 
-**Round 3 — run the same two measurements again with the fix:**
+**Round 4 — M8b fused Triton kernels (current).** Install Triton first, then
+measure. From power-on:
 
 ```powershell
 cd E:\Lam\BN_blocksp
 git pull
+
+# Install the Windows Triton build (once; needs internet)
+.\.venv\Scripts\python.exe -m pip install triton-windows
 .\.venv\Scripts\Activate.ps1
+
+# Verify Triton compiles a kernel on this GPU
+.\.venv\Scripts\python.exe -c "import torch, triton; print('triton', triton.__version__, 'torch', torch.__version__, torch.cuda.get_device_name(0))"
 
 # Quick check (seq 512)
 .\.venv\Scripts\python.exe scripts\lab_calibration.py --steps 10 --seq-len 512 --batch-size 1
@@ -582,12 +589,14 @@ git pull
 .\.venv\Scripts\python.exe scripts\lab_calibration.py --steps 3
 ```
 
-Run these **with no other GPU job active if possible** (last time an unrelated
-job held ~2.8 GB; the 8K run needs that headroom). Copy the full terminal
-output and `experiments\calibration_report.json` into Notepad and bring them
-home.
+Notes for round 4:
+- The first training step compiles the Triton kernels (up to ~1-2 min); later
+  steps are fast. The warmup steps inside the script absorb most of this.
+- The fused path activates automatically for bf16/fp16 CUDA runs (gated mode).
+  If Triton is missing or the input is fp32, the model silently uses the old
+  torch path — check the log for a sensible step time to confirm the fast path.
+- Run with no other GPU job active for clean numbers.
 
-Expected: the 8K run completes without OOM (peak ~5-7 GB) and reports
-tokens/sec — probably a few hundred to ~1500. If it is still far below
-~10,000, the Triton/CUDA fused kernel (M8b) is the next work item before the
-six-run plan.
+Expected: the 8K run completes quickly with peak memory well under 12 GB.
+Exact tokens/sec decides whether the six-run plan can proceed at the planned
+2-4B tokens per run or needs a scope reduction.

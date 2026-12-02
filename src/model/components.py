@@ -15,7 +15,7 @@ class RMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(dim))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        rms = torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)
+        rms = torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps).to(x.dtype)
         return x * rms * self.weight
 
 
@@ -26,14 +26,19 @@ def precompute_rope(
     device: torch.device | str = "cpu",
     dtype: torch.dtype = torch.float32,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Return (cos, sin) rotary embeddings of shape (seq_len, head_dim)."""
+    """Return (cos, sin) rotary embeddings of shape (seq_len, head_dim).
+
+    Computed in fp32 for accuracy, cast to ``dtype`` so that applying RoPE
+    keeps the input dtype (required for fp16/bf16 paths under autocast).
+    """
     inv_freq = 1.0 / (
-        theta ** (torch.arange(0, head_dim, 2, device=device, dtype=dtype) / head_dim)
+        theta
+        ** (torch.arange(0, head_dim, 2, device=device, dtype=torch.float32) / head_dim)
     )
-    pos = torch.arange(seq_len, device=device, dtype=dtype)
+    pos = torch.arange(seq_len, device=device, dtype=torch.float32)
     freqs = torch.outer(pos, inv_freq)
     emb = torch.cat([freqs, freqs], dim=-1)
-    return emb.cos(), emb.sin()
+    return emb.cos().to(dtype), emb.sin().to(dtype)
 
 
 def apply_rope(
