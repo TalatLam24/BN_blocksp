@@ -549,3 +549,13 @@
 - **Problem found:** 8K step = 11.6 s vs ~6 s expected. Cause: the backward's dk/dv atomic tiles were cast to bf16, and CUDA has no native bf16 atomicAdd — Triton emulates it with a slow CAS loop. Also the tile config was tuned on Turing's 64 KB shared memory; the 3060's larger SMEM was unused.
 - **Fix (pushed next commit):** dk/dv atomic buffers are fp32 always (native atomics; bf16 grads cast at the end), and Ampere+ uses BN=64 subtiles in both kernels (4x fewer atomic calls). Home fp16 with fp32 atomics: 2.61 s/step at 2048 (vs 2.19 — fp32 atomics cost a bit on fp16; worth it for the bf16 lab).
 - **Next:** lab round 5 — pull and re-run the same two calibration commands; expect 8K ≈ 1.3-1.6k tok/s.
+
+## 2026-12-02 — Lab round 5: 2,100 tok/s at 8K (3.9 s/step) — M8b goal met
+
+- **Milestone:** M8b final calibration.
+- **Done:** fp32-atomics + Ampere BN=64 fix landed:
+  - seq 512: 8,788 tok/s, 659 MB (unchanged).
+  - **8K: 3.90 s/step = 2,100.5 tok/s**, peak 3.7 GB, loss 10.4809. (Round 4: 708 tok/s / 11.6 s — 3x from the fix.)
+- **Verdict:** the M8b goal ("thousands of tok/s at 8K") is met; overall 5.2x vs the original 407 tok/s, memory 7.1 GB → 3.7 GB. 2B tokens ≈ 11 days of continuous GPU time (~40 lab sessions) at batch 1; batch 2-4 should raise tok/s substantially (fixed costs like the fp32 CE/optimizer amortize) and is a config change, not kernel work.
+- **Decision made:** next lab visit tests batch 2/4 (memory + speed), then a real 30M training run. The six-run plan's 2-4B tokens per run still needs a scope decision, but the blocker is cleared.
+- **Next:** lab batch-size sweep (calibration script --batch-size 2, 4); then M3/M6: finalize real training configs.
