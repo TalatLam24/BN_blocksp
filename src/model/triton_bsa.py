@@ -29,10 +29,17 @@ except ImportError:  # pragma: no cover - exercised on machines without triton
     tl = None
     HAS_TRITON = False
 
-# Tile configs tuned on a GTX 1660 (64 KB shared memory). The lab's Ampere
-# card allows bigger tiles; retune there if needed.
-_FWD = dict(BM=16, BN=32, DC=16, num_warps=4, num_stages=1)
-_BWD = dict(BM=16, BN=16, DC=16, num_warps=4, num_stages=1)
+# Tile configs. Ampere+ (more shared memory) uses larger key subtiles, which
+# reduces the number of scatter atomics in the backward. Turing's 64 KB limit
+# needs the small tiles.
+def _cfg_for(q: torch.Tensor) -> tuple[dict, dict]:
+    if torch.cuda.get_device_capability(q.device)[0] >= 8:
+        fwd = dict(BM=16, BN=64, DC=16, num_warps=4, num_stages=1)
+        bwd = dict(BM=16, BN=64, DC=16, num_warps=8, num_stages=1)
+    else:
+        fwd = dict(BM=16, BN=32, DC=16, num_warps=4, num_stages=1)
+        bwd = dict(BM=16, BN=16, DC=16, num_warps=4, num_stages=1)
+    return fwd, bwd
 
 
 @triton.jit
@@ -223,14 +230,14 @@ def _bsa_bwd_kernel(
                     dc0 = dc * DC + tl.arange(0, DC)
                     q_dc = tl.load(q_ptr + q_row_base + dc0[None, :])
                     k_off = kh_base + blk_off[:, :, None] + kn[None, :, None] * DH + dc0[None, None, :]
-                    dk_tile = (ds_s[:, :, None] * q_dc.to(tl.float32)[:, None, :]).to(q_tile.dtype)
+                    dk_tile = ds_s[:, :, None] * q_dc.to(tl.float32)[:, None, :]
                     tl.atomic_add(dk_ptr + k_off, dk_tile)
                 # dv += p_norm^T @ dO  (scatter)
                 for dc in tl.range(0, DH // DC):
                     dc0 = dc * DC + tl.arange(0, DC)
                     do_dc = tl.load(do_ptr + q_row_base + dc0[None, :])
                     v_off = kh_base + blk_off[:, :, None] + kn[None, :, None] * DH + dc0[None, None, :]
-                    dv_tile = (p_norm[:, :, None] * do_dc.to(tl.float32)[:, None, :]).to(q_tile.dtype)
+                    dv_tile = p_norm[:, :, None] * do_dc.to(tl.float32)[:, None, :]
                     tl.atomic_add(dv_ptr + v_off, dv_tile)
 
     # Own block: fixed index, 2D dots, atomic scatter into own-block keys.
@@ -251,8 +258,8 @@ def _bsa_bwd_kernel(
         own_base = kh_base + c * (BS * DH) + kn[:, None] * DH + d_off[None, :]
         dk_own = tl.dot(tl.trans(ds_s.to(q_tile.dtype)), q_tile)      # (BN, DH)
         dv_own = tl.dot(tl.trans(p_norm.to(q_tile.dtype)), do_tile)   # (BN, DH)
-        tl.atomic_add(dk_ptr + own_base, dk_own.to(q_tile.dtype))
-        tl.atomic_add(dv_ptr + own_base, dv_own.to(q_tile.dtype))
+        tl.atomic_add(dk_ptr + own_base, dk_own)
+        tl.atomic_add(dv_ptr + own_base, dv_own)
 
     tl.store(dq_ptr + q_row_base + d_off[None, :], dq_acc)
 
@@ -286,8 +293,10 @@ def _triton_backward(q, k, v, dO, out, m, l, topk_idx, valid, doc, cfg):
     vb = v.reshape(b, H, nb, bs, dh).contiguous()
     k_hist = topk_idx.shape[-1]
     dq = torch.empty(b, H, L, dh, device=q.device, dtype=torch.float32)
-    dk = torch.zeros(b, H, nb, bs, dh, device=q.device, dtype=q.dtype)
-    dv = torch.zeros(b, H, nb, bs, dh, device=q.device, dtype=q.dtype)
+    # fp32 atomic buffers: bf16 has no native atomicAdd on CUDA (Triton
+    # emulates it with a slow CAS loop), so gradients accumulate in fp32.
+    dk = torch.zeros(b, H, nb, bs, dh, device=q.device, dtype=torch.float32)
+    dv = torch.zeros(b, H, nb, bs, dh, device=q.device, dtype=torch.float32)
     grid = (b * H * nb * (bs // cfg["BM"]),)
     _bsa_bwd_kernel[grid](
         q, kb, vb, dO.contiguous(), out, topk_idx, valid, doc,
@@ -305,7 +314,7 @@ class BlockSparseTritonFn(torch.autograd.Function):
 
     @staticmethod
     def forward(ctx, q, k, v, topk_idx, valid, doc, has_doc):
-        fwd_cfg = dict(_FWD)
+        fwd_cfg, _ = _cfg_for(q)
         fwd_cfg["has_doc"] = has_doc
         out, m, l = _triton_forward(q, k, v, topk_idx, valid, doc, fwd_cfg)
         ctx.has_doc = has_doc
@@ -316,7 +325,7 @@ class BlockSparseTritonFn(torch.autograd.Function):
     @staticmethod
     def backward(ctx, dO):
         q, k, v, out, m, l, topk_idx, valid, doc = ctx.saved_tensors
-        bwd_cfg = dict(_BWD)
+        _, bwd_cfg = _cfg_for(q)
         bwd_cfg["has_doc"] = ctx.has_doc
         dq, dk, dv = _triton_backward(q, k, v, dO, out, m, l, topk_idx, valid, doc, bwd_cfg)
         return dq.to(q.dtype), dk.to(q.dtype), dv.to(q.dtype), None, None, None, None

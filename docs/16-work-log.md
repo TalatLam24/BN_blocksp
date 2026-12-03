@@ -539,3 +539,13 @@
 - **Uncertain / honest projection:** 8K lab estimate ≈ 1.2-1.5k tok/s (vs 407 now) — the backward's atomic scatter (~800 ms/layer at 8K on home) and fp32 non-attention ops bound it. A key-centric no-atomic backward could add ~1.5-2×, but the six-run plan at 2-4B tokens/run still needs a realistic scope decision after the lab measurement.
 - **Decision needed:** lab re-measurement (round 4) after installing `triton-windows` in the lab venv; then decide run scope vs further kernel work.
 - **Next:** user installs `pip install triton-windows` in the lab venv, pulls, and re-runs calibration (512 + 8K); bring back numbers.
+
+## 2026-12-02 — Lab round 4 (M8b): 8.7k tok/s at 512, 708 tok/s at 8K, 3.7 GB → bf16 atomics fix
+
+- **Milestone:** M8b lab measurement.
+- **Done:** lab ran with `triton-windows` installed (compiled on the 3060, bf16):
+  - seq 512: **17.0 steps/sec = 8,719 tok/s**, peak 659 MB (was 1,239 tok/s / 2.5 GB).
+  - 8K: **708 tok/s**, peak 3,723 MB (was 407 tok/s / 7.1 GB). No OOM, finite loss.
+- **Problem found:** 8K step = 11.6 s vs ~6 s expected. Cause: the backward's dk/dv atomic tiles were cast to bf16, and CUDA has no native bf16 atomicAdd — Triton emulates it with a slow CAS loop. Also the tile config was tuned on Turing's 64 KB shared memory; the 3060's larger SMEM was unused.
+- **Fix (pushed next commit):** dk/dv atomic buffers are fp32 always (native atomics; bf16 grads cast at the end), and Ampere+ uses BN=64 subtiles in both kernels (4x fewer atomic calls). Home fp16 with fp32 atomics: 2.61 s/step at 2048 (vs 2.19 — fp32 atomics cost a bit on fp16; worth it for the bf16 lab).
+- **Next:** lab round 5 — pull and re-run the same two calibration commands; expect 8K ≈ 1.3-1.6k tok/s.
