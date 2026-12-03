@@ -559,3 +559,14 @@
 - **Verdict:** the M8b goal ("thousands of tok/s at 8K") is met; overall 5.2x vs the original 407 tok/s, memory 7.1 GB → 3.7 GB. 2B tokens ≈ 11 days of continuous GPU time (~40 lab sessions) at batch 1; batch 2-4 should raise tok/s substantially (fixed costs like the fp32 CE/optimizer amortize) and is a config change, not kernel work.
 - **Decision made:** next lab visit tests batch 2/4 (memory + speed), then a real 30M training run. The six-run plan's 2-4B tokens per run still needs a scope decision, but the blocker is cleared.
 - **Next:** lab batch-size sweep (calibration script --batch-size 2, 4); then M3/M6: finalize real training configs.
+
+## 2026-12-02 — Batch sweep: no gain beyond batch 1 (T15 closed)
+
+- **Milestone:** T15 (hardware calibration) complete.
+- **Done:** lab batch sweep at 8K:
+  - batch 1: 3.90 s/step = **2,100 tok/s**, peak alloc 3.7 GB.
+  - batch 2: 7.86 s/step = 2,082 tok/s, peak alloc 7.0 GB — flat, no amortization benefit.
+  - batch 4: 69.6 s/step = 470 tok/s, peak alloc 13.6 GB (reserved 20 GB) — over the 12 GB limit, thrashed.
+- **Verdict:** batch 1 at 2,100 tok/s is the operating point. Kernel work stops here unless a later need appears (a key-centric no-atomic backward could add ~1.3-1.5x, but training time is now the constraint, not the kernel).
+- **Time math:** 1B tokens = 5.5 days continuous ≈ 20 lab sessions (6.5 h); 500M = ~10 sessions. The 2-4B-per-run plan is not feasible within lab time; a scope decision (tokens per run, which runs first) is required.
+- **Next:** scope decision → finalize real training configs (M3/M6) → start the first real 30M run.
