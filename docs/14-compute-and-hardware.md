@@ -1,7 +1,7 @@
 # Compute and Hardware
 
-**Status:** Planning record. All throughput figures are placeholders until M1 calibration.
-**Companions:** `04-experimental-design.md` §9 · `09-decisions-log.md` D-20, D-21
+**Status:** **CALIBRATED (2026-12-05).** Measured on the lab RTX 3060: **2,100 tokens/sec at 8K** (30M model, batch 1, bf16, fused Triton kernels, 3.9 s/step, 3.7 GB peak). All earlier placeholder figures below are superseded.
+**Companions:** `04-experimental-design.md` §9 · `09-decisions-log.md` D-20, D-21, D-57 · `16-work-log.md` (M8b/T15 rounds)
 
 ---
 
@@ -10,11 +10,11 @@
 | Machine | GPU | VRAM | RAM | Role |
 |---|---|---|---|---|
 | Home PC | GTX 1660 | 6 GB | 16 GB | CPU preprocessing, tokenizer training, debugging, toy smoke runs, M1 calibration |
-| Lab PC | RTX 3060 | 12 GB | 32 GB | All six main training runs |
+| Lab PC | RTX 3060 | 12 GB | 32 GB | Three main 30M training runs (D-57) |
 
 **Disk:**
 - Home PC `H:` drive: ~110 GB free (internal HDD).
-- Lab PC: ~400 GB free.
+- Lab PC: ~196 GB free (student's corrected estimate; the earlier ~400 GB guess was wrong).
 
 **CPU (lab):** not yet confirmed (student said "probably 13th-gen i5/i7 or AMD equivalent"). The exact CPU matters less than GPU/VRAM for training, but record it during M1.
 
@@ -31,32 +31,24 @@
 **Rules:**
 - Never download full C4 `en` or full multilingual IndicCorp.
 - Home (110 GB): raw Bangla + English subsample + processed data + eval sets. Fits comfortably.
-- Lab (400 GB): full processed corpus + all six runs' checkpoints + logs. Comfortable.
+- Lab (~196 GB): full processed corpus (~5 GB) + three 30M runs' checkpoints (~22 GB each ≈ 66 GB). Fits; delete intermediate checkpoints after a run if space gets tight.
 - Checkpoints live on the lab PC; copy to home only when needed for evaluation.
 
 ## 3. HDD note (important)
 
 The home `H:` drive is an internal HDD. HDDs are slower than SSDs at random small-file reads. Mitigation: **pre-tokenize and pack** the corpus into a few large contiguous files (`data/processed/*.bin` or `*.parquet`) so training reads sequentially. Checkpoint writes are infrequent and fine.
 
-## 4. Compute arithmetic (placeholders)
+## 4. Compute arithmetic (measured)
 
-Training FLOPs ≈ `6 × N_params × N_tokens`. Wall-clock depends on measured tokens/sec, which is **not yet known**.
+Training FLOPs ≈ `6 × N_params × N_tokens`. **Measured throughput: 2,100 tokens/sec at 8K** (batch 1, bf16; batch 2 is the same tokens/sec and batch 4 overflows 12 GB).
 
-The six-run worksheet (see `04-experimental-design.md` §9.3) gives a rough upper bound of **~310–620 GPU-hours** at a placeholder 5 TFLOPS effective. At 6.5 h/day that is roughly **7–14 weeks** of lab access.
+Revised run matrix (D-57): three 30M runs × 500M tokens. Per run: 61,000 steps × 3.9 s ≈ **66 GPU-hours ≈ 7 sessions of 9.5 h**. Three runs + smoke ≈ 22 sessions of the available 24.
 
-**Do not trust the "1–2 days per 125M run" figure.** It is uncalibrated and likely optimistic by 2–5×. M1 calibration is a go/no-go gate.
+The old six-run × 2-4B worksheet (≈310-620 GPU-hours at a placeholder 5 TFLOPS) is superseded: it needed 12-24B tokens ≈ 240-490 sessions, which the lab calendar cannot provide.
 
-## 5. M1 calibration (the first real hardware task)
+## 5. M1 calibration (DONE — see rounds in `16-work-log.md`)
 
-1. Instantiate the 30M and 125M configs (or closest placeholders).
-2. Run 50 warmup + 100 measured steps at 8K on the RTX 3060.
-3. Record tokens/sec, peak memory, step time.
-4. Repeat for the sparse kernel.
-5. Repeat on the GTX 1660 for the toy config.
-6. Confirm resume works; confirm flash-attention/whatever kernel works on both GPUs.
-7. Record real disk free space on both machines.
-
-Only after these measurements should the token budget and run matrix be finalized.
+Measured on the RTX 3060 (bf16, batch 1, grad checkpoint, doc mask): seq 512 → 8,788 tok/s; **seq 8192 → 2,100 tok/s, peak 3.7 GB**. Batch 2 = same tok/s; batch 4 overflows 12 GB. The fused Triton path is production for uniform 512-token blocks; variable (aligned) blocks need the pending kernel generalization.
 
 ## 6. Daily lab routine (6–7 hours/day)
 

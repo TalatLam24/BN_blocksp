@@ -94,10 +94,10 @@ Those sessions include teaching rounds, live verification checks, the M0 proposa
 | Gap register | G1–G8 drafted. |
 | Dataset plan | IndicCorp v2 (`ben_Beng`) primary; VĀCASPATI long-document complement; SlimPajama/C4 English control pending verification. |
 | Proposal | Draft v2, 2026-11-21. Awaiting advisor review. |
-| Compute plan | **REVISED 2026-12-05 (D-59):** three 30M runs × 500M tokens (dense / MoBA-ruler / MoBA-aligned), 8K context, ~4 weeks of lab time. 125M runs dropped to future work. Supersedes the original 6 × 2-4B plan. |
-| Hardware split | Home PC (GTX 1660, 6 GB, i3-7100, 16 GB RAM): preprocessing, tokenizer, debugging, toy runs. Lab PC (RTX 3060, 12 GB, 6–7 hours/day): all main training runs. |
+| Compute plan | **REVISED 2026-12-05 (D-57):** three 30M runs × 500M tokens (dense / MoBA-ruler / MoBA-aligned), 8K context, ~4 weeks of lab time. 125M runs dropped to future work. Supersedes the original 6 × 2-4B plan. |
+| Hardware split | Home PC (GTX 1660, 6 GB, i3-7100, 16 GB RAM): preprocessing, tokenizer, debugging, toy runs, evaluation. Lab PC (RTX 3060, 12 GB, ~9-10 hours/day, 6 days/week): the three 30M training runs. |
 | Benchmark plan | RULER-Bn: synthetic long-range retrieval, 2K–64K, depth × length grid, Bangla needles, “none” option. |
-| Implementation | **Not started.** No code in this chat by explicit instruction. |
+| Implementation | **In progress.** Model, training loop, checkpoints, data pipeline, and fused Triton attention built and tested (86 tests); real training runs start on the lab; evaluation scripts pending. |
 | Supervisor sign-off | **Not recorded.** |
 | Manual verification | Several items outstanding (see §9). |
 
@@ -111,9 +111,9 @@ Those sessions include teaching rounds, live verification checks, the M0 proposa
 | Top-k blocks | 3 total, including the query's own block (own + 2 selected history blocks); interpretation pending verification (Q-23) | 🧪 WORKING PLAN |
 | Context length | 8,192 tokens | 🧪 WORKING PLAN |
 | Q1 aligned-block target | 512 tokens, tolerance ±20% → [410, 614] | 🧭 STUDENT DECISION (design settled) |
-| Model sizes (core) | 30M and 125M parameters | 🧪 WORKING PLAN |
-| Training tokens per model | 2–4B | 🧪 WORKING PLAN |
-| Main training runs | 6 = {dense, MoBA-ruler, MoBA-aligned} × {30M, 125M} | 🧪 WORKING PLAN |
+| Model sizes (core) | 30M (125M dropped to future work, D-57) | 🧪 WORKING PLAN — revised 2026-12-05 |
+| Training tokens per model | **500M** (revised from 2-4B, D-57) | 🧪 WORKING PLAN — revised 2026-12-05 |
+| Main training runs | **3 = {dense, MoBA-ruler, MoBA-aligned} × 30M** (was 6, D-57) | 🧪 WORKING PLAN — revised 2026-12-05 |
 | Optional stretch | 300–500M parameters, 6–12B tokens | 💡 AI SUGGESTION / optional |
 | Benchmark grid | 2K, 4K, 8K, 16K, 32K, 64K × depths 0%–100% in 12.5% steps, ≥20 examples/cell | 🧪 WORKING PLAN |
 | Own models evaluated on | 2K–16K (32K–64K filled by open dense models) | 🧪 WORKING PLAN |

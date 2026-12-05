@@ -9,13 +9,17 @@
 
 ## 0. READ THIS FIRST — status of the scripts
 
-**Important and honest:** the project is being built in stages. The **smoke-test and correctness plumbing** (model skeleton, training loop, checkpoint/resume, smoke scripts, and core tests) now exist and have been run on CPU and on a GTX 1660 CUDA GPU. The **real pretraining pipeline is not ready yet** (M2 data/tokenizer freeze and M3 real-training features are still in progress).
+**Current state (2026-12-05):** the full pipeline is built and measured. The
+fused Triton attention kernels give **2,100 tokens/sec at 8K on the lab RTX
+3060** (3.9 s/step, 3.7 GB, bf16, batch 1). The real training runs (section
+15) are **[READY]** for the ruler and dense arms; the aligned arm waits for
+variable-block kernel support (see `docs/16-work-log.md`).
 
 What this means for you:
 
 - Everything in this runbook about **setup, Git, environment, checkpoints policy, logging, error reporting, and worst-case recovery** is real and applies from day one.
-- **Smoke-test rehearsal commands (Section 6) are [READY].** You can run them on the lab PC to verify the machine, environment, and training plumbing. These use tiny random-token data; they do **not** train the real model.
-- **Real training/eval commands (Sections 5 and 7 onward) are [PENDING].** Do **not** run real pretraining before M2/M3 are complete and those sections are marked **[READY]** in `docs/16-work-log.md` and this runbook.
+- **Smoke-test rehearsal commands (Section 6) are [READY].** They verify the machine and training plumbing with tiny random-token data.
+- **Real training (Section 15) is [READY] for ruler + dense.** Section 5 is the contingency if the packed data is missing.
 
 ### Status legend used throughout
 
@@ -30,7 +34,7 @@ What this means for you:
 ## 1. The big picture (30 seconds)
 
 - **Home PC** = prepare data, write code, run small tests, analyze results, write the thesis.
-- **Lab PC** = run the long training jobs (the six 30M/125M runs) using the RTX 3060.
+- **Lab PC** = run the long training jobs (the three 30M runs) using the RTX 3060.
 - **GitHub** = the sync bridge. Small files (code, docs, configs, small metrics) go through Git. Big files (datasets, checkpoints, big logs) never go through Git.
 
 You are not required to understand every line of code. You **are** required to follow the discipline: **pull before starting, push after finishing, never push big files, never guess through a serious failure.**
@@ -245,14 +249,15 @@ $env:HF_TOKEN='hf_...'   # paste your Hugging Face token
 #    does not already exist from M2)
 .\.venv\Scripts\python.exe scripts\train_tokenizer.py --corpus data\processed\clean --output-dir data\processed\tokenizer
 
-# 6. Pack the TRAIN split into 8K blocks (the runbook's <DATA_DIR>)
+# 6. Pack the TRAIN split into 8K blocks (the folder found by the 15.1 auto-find)
 .\.venv\Scripts\python.exe scripts\preprocess.py --stage pack --input data\processed\split\train.jsonl --tokenizer-dir data\processed\tokenizer --seq-len 8192 --output-dir data\processed\packed\train
 
 # 7. Pack the VAL split too (used later for evaluation)
 .\.venv\Scripts\python.exe scripts\preprocess.py --stage pack --input data\processed\split\val.jsonl --tokenizer-dir data\processed\tokenizer --seq-len 8192 --output-dir data\processed\packed\val
 ```
 
-After step 6, `<DATA_DIR>` = `data\processed\packed\train`. Steps 2-7 are CPU
+After step 6, the packed train data is `data\processed\packed\train` (this is
+what the section 15.1 auto-find block locates). Steps 2-7 are CPU
 jobs and print a summary line each — check that none reports 0 documents.
 Record the download date/revision into `data/manifest.md` afterwards.
 
@@ -310,34 +315,38 @@ The smoke script uses a tiny `ModelConfig.small()`-style model (vocab 1000, d_mo
 
 ---
 
-## 7. Starting and monitoring a real training run **[PENDING]**
+## 7. Starting and monitoring a real training run **[READY — see Section 15]**
 
-This section will contain the exact commands (likely `python scripts/train.py --config configs/training/<name>.yaml --run-id <id>` or similar), plus:
+The exact commands, log locations, checkpoint locations, and healthy-run
+expectations now live in **Section 15**. Warning signs to watch for while a
+run is active:
 
-- where the logs go,
-- where checkpoints go,
-- what a healthy first minute looks like (finite loss, steps advancing, GPU utilization),
-- the warning signs to watch for (loss = NaN, loss stuck at `ln(vocab)`, OOM, zero GPU activity).
-
-Until it is READY, do not attempt a long run.
-
----
-
-## 8. Checkpoint, resume, and end-of-day **[PENDING — policy is real, commands come with the code]**
-
-The **policy** is fixed and you must internalize it now:
-
-- Checkpoints are saved periodically (the exact cadence will be set in the config, e.g., every N steps or N minutes).
-- At least the last **and** the best-validation checkpoint are kept.
-- The run script will write checkpoints atomically (temp file then rename) so a crash during a save does not corrupt the last good checkpoint.
-- Each checkpoint has a small metadata file: step, tokens seen, optimizer/scheduler/RNG state, config hash, and Git commit.
-- Resume means "continue from the exact state," not "start over."
-
-The exact **commands** to stop, save, and resume will be added here once the training script exists.
+- loss = NaN, or loss stuck near `ln(vocab) ≈ 10.4` for hours → stop and report;
+- step time far above ~4 s/step at 8K → the fast kernel is not active, stop and report;
+- OOM or repeated CUDA errors in the output → stop and report.
 
 ---
 
-## 9. Saving results and pushing to GitHub **[READY — workflow, with placeholder for the run command]**
+## 8. Checkpoint, resume, and end-of-day **[READY — commands in Section 15.2]**
+
+The **policy** is fixed:
+
+- Checkpoints save automatically every 1,000 steps to
+  `experiments\runs\<run>\checkpoints\step_NNNNNNN.pt` (~360 MB each).
+- The writer is atomic (temp file then rename) so a crash during a save cannot
+  corrupt the last good checkpoint.
+- A checkpoint contains model + optimizer + scheduler + RNG + step + tokens —
+  resume means "continue from the exact state," not "start over."
+- You never stop a run manually for saving — checkpoints happen on their own.
+  Closing the window or Ctrl+C is safe; at most ~65 minutes of steps are lost.
+- The per-step statistics file `experiments\runs\<run>\train_log.csv` is
+  written and flushed every step and survives any crash.
+
+The exact resume commands are in **Section 15.2**.
+
+---
+
+## 9. Saving results and pushing to GitHub **[READY]**
 
 The safe sequence for ending a lab day:
 
@@ -650,7 +659,8 @@ Notes for round 4:
 
 Expected: the 8K run completes quickly with peak memory well under 12 GB.
 Exact tokens/sec decides whether the six-run plan can proceed at the planned
-2-4B tokens per run or needs a scope reduction.
+2-4B tokens per run or needs a scope reduction. *(Resolved 2026-12-05: the
+plan was reduced to three 30M runs × 500M — see Section 15 and D-57.)*
 
 ## 15. Real training runs (M6) — 3 × 30M arms, 500M tokens each **[READY: ruler + dense]**
 
@@ -696,12 +706,27 @@ again first.
 
 ```powershell
 cd E:\Lam\BN_blocksp
+git pull
 .\.venv\Scripts\Activate.ps1
-# Find the latest checkpoint:
-Get-ChildItem experiments\runs\real_ruler_30m\checkpoints\*.pt | Sort-Object LastWriteTime | Select-Object -Last 1
-# Resume (paste its full path into <CKPT>):
-.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_ruler_30m.yaml --cuda --data-dir <DATA_DIR> --run-dir experiments\runs\real_ruler_30m --resume <CKPT>
+
+# 1. Find the packed data again (same block as 15.1, no typing)
+$DATA = $null
+Get-ChildItem -Recurse -Filter manifest.json data -ErrorAction SilentlyContinue | ForEach-Object {
+  $m = Get-Content $_.FullName -Raw | ConvertFrom-Json
+  if ($_.DirectoryName -match 'train' -and $m.seq_len -eq 8192 -and -not $DATA) { $DATA = $_.DirectoryName }
+}
+Write-Host "using data dir: $DATA"
+
+# 2. Find the latest checkpoint automatically (no typing)
+$CKPT = Get-ChildItem experiments\runs\real_ruler_30m\checkpoints\*.pt | Sort-Object LastWriteTime | Select-Object -Last 1
+Write-Host "resuming from: $CKPT"
+
+# 3. Resume
+.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_ruler_30m.yaml --cuda --data-dir "$DATA" --run-dir experiments\runs\real_ruler_30m --resume "$CKPT"
 ```
+
+For the dense run, replace `real_ruler_30m` with `real_dense_30m` in the last
+two blocks (both the checkpoint search path and the command).
 
 ### 15.3 Every session — record and keep
 

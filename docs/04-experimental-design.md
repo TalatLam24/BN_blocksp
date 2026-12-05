@@ -74,13 +74,13 @@ At minimum: model architecture, tokenizer, optimizer settings, batch size, seeds
 The core matrix is three arms × two sizes. Run IDs below are **templates**; the final registry ID includes the seed and config hash (§2).
 
 | Run ID (template) | Arm | Params | Attention | Block formation | Block size `B` | Selected blocks `k` | Context | Tokens | Seeds | Status |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `dense-30m` | Dense twin | ~30M | Full causal | none | — | all | 8,192 | 2–4B | TBD (Q-36) | NOT STARTED |
-| `ruler-30m` | MoBA-ruler | ~30M | Top-k block gate | Fixed every `B` tokens | 512 | 3 total (own + 2) ⚠️ Q-23 | 8,192 | 2–4B | TBD (Q-36) | NOT STARTED |
-| `align-30m` | MoBA-aligned | ~30M | Top-k block gate | Greedy sentence accumulation | mean ≈512, range [410, 614] | 3 total (own + 2) ⚠️ Q-23 | 8,192 | 2–4B | TBD (Q-36) | NOT STARTED |
-| `dense-125m` | Dense twin | ~125M | Full causal | none | — | all | 8,192 | 2–4B | TBD (Q-36) | NOT STARTED |
-| `ruler-125m` | MoBA-ruler | ~125M | Top-k block gate | Fixed every `B` tokens | 512 | 3 total (own + 2) ⚠️ Q-23 | 8,192 | 2–4B | TBD (Q-36) | NOT STARTED |
-| `align-125m` | MoBA-aligned | ~125M | Top-k block gate | Greedy sentence accumulation | mean ≈512, range [410, 614] | 3 total (own + 2) ⚠️ Q-23 | 8,192 | 2–4B | TBD (Q-36) | NOT STARTED |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `dense-30m` | Dense twin | ~30M | Full causal | none | — | all | 8,192 | **500M** (D-57) | 0 (single run, D-57) | CONFIG READY |
+| `ruler-30m` | MoBA-ruler | ~30M | Top-k block gate | Fixed every `B` tokens | 512 | 3 total (own + 2) ⚠️ Q-23 | 8,192 | **500M** (D-57) | 0 (single run, D-57) | CONFIG READY |
+| `align-30m` | MoBA-aligned | ~30M | Top-k block gate | Greedy sentence accumulation | mean ≈512, range [410, 614] | 3 total (own + 2) ⚠️ Q-23 | 8,192 | **500M** (D-57) | 0 (single run, D-57) | BLOCKED: variable-block kernel (D-59) |
+| `dense-125m` | Dense twin | ~125M | Full causal | none | — | all | 8,192 | ~~2–4B~~ | — | **DROPPED — future work (D-57)** |
+| `ruler-125m` | MoBA-ruler | ~125M | Top-k block gate | Fixed every `B` tokens | 512 | 3 total (own + 2) | 8,192 | ~~2–4B~~ | — | **DROPPED — future work (D-57)** |
+| `align-125m` | MoBA-aligned | ~125M | Top-k block gate | Greedy sentence accumulation | mean ≈512, range [410, 614] | 3 total (own + 2) | 8,192 | ~~2–4B~~ | — | **DROPPED — future work (D-57)** |
 
 **Matching invariants.** Within a size, all three runs must share:
 
@@ -952,7 +952,7 @@ Before M6, write a short pre-registration:
 ```
 Primary question: Q1
 Primary metric(s): ...
-Primary comparison: aligned vs ruler at 125M, final checkpoint, matched tokens
+Primary comparison: aligned vs ruler at **30M** (D-57: 125M dropped to future work), final checkpoint, matched tokens
 Secondary metrics: ...
 Seeds: ...
 Equivalence margin: ...

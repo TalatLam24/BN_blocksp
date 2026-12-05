@@ -363,14 +363,14 @@ From repo root (`H:\New folder\BN_blocksp`), with venv active or using the venv 
 
 ## 11. Known limitations / next plumbing work
 
-- Wire YAML config loading in `scripts/train.py` (currently CLI flags only; config files in `configs/` are still placeholders).
+- ~~Wire YAML config loading in `scripts/train.py`~~ **DONE** — `--config` loads `{model, training}` YAML (M3); real-run configs live in `configs/training/real_*.yaml`.
 - Add a real validation loop and `best_val_loss` updates.
 - Add proper run metadata (config hash, git commit, machine, seed, dataset manifest hash) to checkpoint/log output.
-- Add gradient accumulation / effective batch size.
-- Add BF16/FP16 support (carefully, with loss scaling where needed) for lab GPU runs.
+- ~~Add gradient accumulation / effective batch size~~ **DONE** — `grad_accum_steps` in the training config.
+- ~~Add BF16/FP16 support~~ **DONE** — AMP + GradScaler wired; bf16 measured at 2,100 tok/s at 8K on the 3060.
 - Add a kill/resume fault-injection test (T6 in the test matrix).
-- Replace `RandomTokenData` with the real data pipeline when M2 is ready.
-- Move block-sparse attention off the per-position reference path before caring about speed (M8).
+- ~~Replace `RandomTokenData` with the real data pipeline when M2 is ready~~ **DONE** — `ShardData` reads packed shards; `scripts/train.py --data-dir` wires it.
+- ~~Move block-sparse attention off the per-position reference path before caring about speed (M8)~~ **DONE** — fused Triton forward+backward (M8b), 2,100 tok/s at 8K on the 3060.
 
 ## 12. Evidence
 
