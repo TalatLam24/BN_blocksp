@@ -666,22 +666,31 @@ cd E:\Lam\BN_blocksp
 git pull
 .\.venv\Scripts\Activate.ps1
 
-# 1. Locate the packed training data (a manifest.json must exist)
-Get-ChildItem -Recurse -Filter manifest.json data | Select-Object FullName
-# If nothing is found: the datasets were never downloaded/packed on this PC.
-# Do section 5 first, then:
-#   .\.venv\Scripts\python.exe scripts\preprocess.py --stage pack --seq-len 8192 --tokenizer data\processed\tokenizer
-# Use the found directory as <DATA_DIR> below.
+# 1. Find the packed 8K training data automatically (no manual typing).
+#    This block sets $DATA to the right folder, or tells you data is missing.
+$DATA = $null
+Get-ChildItem -Recurse -Filter manifest.json data -ErrorAction SilentlyContinue | ForEach-Object {
+  $m = Get-Content $_.FullName -Raw | ConvertFrom-Json
+  if ($_.DirectoryName -match 'train' -and $m.seq_len -eq 8192 -and -not $DATA) { $DATA = $_.DirectoryName }
+}
+if (-not $DATA) { Write-Host 'NO packed 8K train data found - run section 5 first' }
+else { Write-Host "using data dir: $DATA" }
+# If the message says NO packed data: the datasets were never downloaded/packed
+# on this PC. Do section 5 (download + pipeline), then re-run this block.
 
 # 2. Smoke run on real data (~2 min). Expect loss ~10.5 decreasing and
 #    ~4 s/step at 8K. If steps take 15+ s, the Triton fast path did not
 #    activate (missing triton-windows?) — stop and report before the real run.
-.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_smoke.yaml --cuda --data-dir <DATA_DIR>
+.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_smoke.yaml --cuda --data-dir "$DATA"
 
 # 3. Start run 1 (MoBA-ruler). This IS the real run; checkpoints every 1000
 #    steps mean an interrupted session loses at most ~1 hour.
-.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_ruler_30m.yaml --cuda --data-dir <DATA_DIR> --run-dir experiments\runs\real_ruler_30m
+.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_ruler_30m.yaml --cuda --data-dir "$DATA" --run-dir experiments\runs\real_ruler_30m
 ```
+
+The `$DATA` variable lives for the whole PowerShell window — every later
+command in the same session uses it. If you open a new window, run block 1
+again first.
 
 ### 15.2 Every later session — resume
 
