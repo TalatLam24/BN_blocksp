@@ -366,6 +366,29 @@ git push
 
 The red "NativeCommandError" text that PowerShell sometimes shows around `git push` is **normal** — it is git writing progress to stderr, not a failure. Confirm success by looking for the `main -> main` line, then run `git status` (it should show `Your branch is up to date with 'origin/main'`).
 
+### 9.1 First push from this PC (one-time setup, ~2 minutes)
+
+Pulling works without a login because the repo is public; **pushing needs your
+GitHub identity**. Before the first `git commit`:
+
+```powershell
+git config --global user.name "TalatLam24"
+git config --global user.email "your-github-email@example.com"
+```
+
+Then on the first `git push`:
+- Usually a browser window opens (Git Credential Manager) — sign in to GitHub, done.
+- If instead the terminal asks for a **password**: enter a **Personal Access
+  Token**, not your GitHub password. Create one at github.com → Settings →
+  Developer settings → Personal access tokens → Tokens (classic) → scope `repo`.
+
+If a push is rejected with "non-fast-forward": `git pull --rebase` then
+`git push` again (happens when the home PC pushed in the meantime).
+
+**What belongs in Git vs on the USB drive:** checkpoints and `train_log.csv`
+live under `experiments/` and are gitignored — they never go to GitHub. They
+travel home on the USB drive. Git carries only docs, configs, and code.
+
 ---
 
 ## 10. If something goes wrong — read this before touching anything
