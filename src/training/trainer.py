@@ -94,6 +94,7 @@ class Trainer:
         self.best_val_loss = float("inf")
         self.last_loss = None
         self.last_val_loss = None
+        self.log_path = self.run_dir / "train_log.csv"
 
     def _lr_lambda(self, step: int) -> float:
         c = self.config
@@ -123,11 +124,20 @@ class Trainer:
             unit="step",
         )
 
+        # Automatic per-step statistics log (step,loss,lr,tokens). Written on
+        # every step so an interrupted session loses nothing; resumed runs
+        # append to the same file.
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        if start_step == 0:
+            self.log_path.write_text("step,loss,lr,tokens\n", encoding="utf-8")
+
         accum = max(1, self.config.grad_accum_steps)
         for s in pbar:
             loss = self._train_step(data, s)
             self.step = s + 1
             self.tokens_seen += accum * self.config.batch_size * self.config.seq_len
+            with self.log_path.open("a", encoding="utf-8") as f:
+                f.write(f"{self.step},{loss:.6f},{self.scheduler.get_last_lr()[0]:.6e},{self.tokens_seen}\n")
             self.last_loss = loss
             lr = self.scheduler.get_last_lr()[0]
 
