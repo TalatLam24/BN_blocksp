@@ -212,21 +212,49 @@ When in doubt, run `git status --short` before every commit and look at what is 
 
 ---
 
-## 5. Downloading the datasets on the lab PC **[PENDING]**
+## 5. Downloading and packing the datasets on the lab PC **[READY — contingency if section 15.1 finds no data]**
 
-This section will be filled in when `scripts/download_data.py` is implemented. Until then, the download script only prints a placeholder message and must not be treated as a data download.
-
-When it is ready, the rule will be:
+If section 15.1 finds no `manifest.json` under `data\`, run this full pipeline once.
+It takes roughly 4-8 hours wall-clock (downloads + CPU jobs) — start it early in
+the session and let each step finish before the next.
 
 ```powershell
-python scripts/download_data.py
+cd E:\Lam\BN_blocksp
+.\.venv\Scripts\Activate.ps1
+$env:PYTHONUTF8='1'
+
+# 0. HF token for the gated VĀCASPATI dataset (set once per session)
+$env:HF_TOKEN='hf_...'   # paste your Hugging Face token
+
+# 1. Download the pinned Bangla pretraining subset (~3 GB). Run the dry-run
+#    first if you want to see sizes without downloading.
+.\.venv\Scripts\python.exe scripts\download_data.py --subset bangla_pretrain
+.\.venv\Scripts\python.exe scripts\download_data.py --subset bangla_pretrain --download
+
+# 2. Clean the downloaded text into JSONL docs
+.\.venv\Scripts\python.exe scripts\preprocess.py --stage clean --input data\raw\bangla_pretrain --output-dir data\processed\clean
+
+# 3. Segment sentences (needed later for the aligned arm) and dedup
+.\.venv\Scripts\python.exe scripts\preprocess.py --stage segment --input data\processed\clean\cleaned.jsonl --output-dir data\processed\segmented
+.\.venv\Scripts\python.exe scripts\preprocess.py --stage dedup --input data\processed\segmented\segmented.jsonl --output-dir data\processed\deduped
+
+# 4. Train/val/test split (1% val, 1% test)
+.\.venv\Scripts\python.exe scripts\preprocess.py --stage split --input data\processed\deduped\deduped.jsonl --output-dir data\processed\split
+
+# 5. Train the tokenizer on the clean corpus (only if data\processed\tokenizer
+#    does not already exist from M2)
+.\.venv\Scripts\python.exe scripts\train_tokenizer.py --corpus data\processed\clean --output-dir data\processed\tokenizer
+
+# 6. Pack the TRAIN split into 8K blocks (the runbook's <DATA_DIR>)
+.\.venv\Scripts\python.exe scripts\preprocess.py --stage pack --input data\processed\split\train.jsonl --tokenizer-dir data\processed\tokenizer --seq-len 8192 --output-dir data\processed\packed\train
+
+# 7. Pack the VAL split too (used later for evaluation)
+.\.venv\Scripts\python.exe scripts\preprocess.py --stage pack --input data\processed\split\val.jsonl --tokenizer-dir data\processed\tokenizer --seq-len 8192 --output-dir data\processed\packed\val
 ```
 
-- It downloads **only** the pinned subsets from `data/manifest.md`: IndicCorp `ben_Beng` (~2 GB), VĀCASPATI (~1 GB), C4 `en` matched subsample (a few GB, never 326 GB), the 3 hishab eval sets, and Wikipedia subsets.
-- It never downloads full C4 English or full multilingual IndicCorp.
-- Record the downloaded revision/date into `data/manifest.md` after it finishes.
-
-Do **not** run a manual "download the whole thing" command for C4 or multilingual IndicCorp.
+After step 6, `<DATA_DIR>` = `data\processed\packed\train`. Steps 2-7 are CPU
+jobs and print a summary line each — check that none reports 0 documents.
+Record the download date/revision into `data/manifest.md` afterwards.
 
 ---
 
@@ -645,12 +673,20 @@ Get-ChildItem experiments\runs\real_ruler_30m\checkpoints\*.pt | Sort-Object Las
 
 ### 15.3 Every session — record and keep
 
-1. Note the step count, loss, lr, and step time at start and end of the
-   session in `docs/16-work-log.md` (template in section 11.3).
-2. **Checkpoints are large (~300 MB each, ~22 GB per run) — never `git add`
-   them.** Only docs and small results go to GitHub.
-3. Copy the final checkpoint of each run (and a mid-training one) onto a USB
-   drive and bring it home — evaluation runs on the home PC, not the lab.
+1. **Statistics are recorded automatically — do not copy numbers by hand.**
+   Every step is written to `experiments\runs\real_ruler_30m\train_log.csv`
+   (columns: step, loss, lr, tokens) and flushed to disk immediately, so a
+   crash loses no rows and resumed sessions append. Bring this CSV home.
+2. Add a one-line summary of the day to `docs/16-work-log.md` (start/end step,
+   loss, any warnings) — one sentence is enough; the CSV holds the exact data.
+3. **Checkpoints are large (~360 MB each, ~22 GB per run) — never `git add`
+   them.** Only docs, configs, and the small CSV files go to GitHub.
+4. Disk: three runs ≈ 66 GB of checkpoints + ~5 GB data fits the lab's ~196 GB
+   free space. After a run finishes, keep the final checkpoint + two
+   mid-training ones and delete the rest if space gets tight.
+5. Copy to a USB drive (or Google Drive) and bring home: the `train_log.csv`,
+   the final checkpoint, and one mid-training checkpoint. That is all the
+   evaluation needs.
 
 ### 15.4 Dense run (run 3)
 

@@ -33,7 +33,7 @@ The same rule applies to:
 - **“First” claims.** They are based on limited arXiv API scans and one literature pass. A manual ACL Anthology / Google Scholar / Semantic Scholar search is still owed. See `open_questions.md` §2, Group B.
 - **Dataset access.** IndicCorp v2 is verified public/CC-0. VĀCASPATI is gated and requires login plus acceptance of conditions. SlimPajama was not verifiable through the tool (HTTP 401). bnContextQA has no license file.
 - **Hyperparameters and model configurations.** They are **not yet decided**. `experimental_design.md` contains a configuration worksheet with empty decision slots; it deliberately does not invent numbers.
-- **Compute estimates.** The “1–2 days per 125M run” figure is an estimate, not a measurement. It must be replaced by tokens/sec calibration in M1.
+- **Compute estimates.** Measured 2026-12-05 on the lab RTX 3060: 2,100 tokens/sec at 8K (batch 1, bf16, fused Triton kernel). A 500M-token 30M run ≈ 66 GPU-hours ≈ 7 lab sessions. The old “1–2 days per 125M run” estimate was never realistic and is superseded (see `16-work-log.md`, M8b/T15 rounds).
 
 ---
 
@@ -94,7 +94,7 @@ Those sessions include teaching rounds, live verification checks, the M0 proposa
 | Gap register | G1–G8 drafted. |
 | Dataset plan | IndicCorp v2 (`ben_Beng`) primary; VĀCASPATI long-document complement; SlimPajama/C4 English control pending verification. |
 | Proposal | Draft v2, 2026-11-21. Awaiting advisor review. |
-| Compute plan | 30M and 125M parameter models, 2–4B tokens each, 8K context, three arms × two sizes = six runs. |
+| Compute plan | **REVISED 2026-12-05 (D-59):** three 30M runs × 500M tokens (dense / MoBA-ruler / MoBA-aligned), 8K context, ~4 weeks of lab time. 125M runs dropped to future work. Supersedes the original 6 × 2-4B plan. |
 | Hardware split | Home PC (GTX 1660, 6 GB, i3-7100, 16 GB RAM): preprocessing, tokenizer, debugging, toy runs. Lab PC (RTX 3060, 12 GB, 6–7 hours/day): all main training runs. |
 | Benchmark plan | RULER-Bn: synthetic long-range retrieval, 2K–64K, depth × length grid, Bangla needles, “none” option. |
 | Implementation | **Not started.** No code in this chat by explicit instruction. |

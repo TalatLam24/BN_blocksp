@@ -840,6 +840,10 @@ This section preserves history. Do not use these as current guidance.
 | S-16 | “O(n·d) is the complexity.” | Correct form is O(n·k·d) with k constant, plus O(n²·d/b) selection residual. | research_foundations.md §7 |
 | S-17 | “Novelty is implementing block sparse attention in Bangla.” | The mechanism is established; novelty is adaptation + boundary ablation + forensics + benchmark. | D-02, D-37 |
 
+| D-57 | **2026-12-05** — Training scope revised: three 30M runs × 500M tokens (dense, MoBA-ruler, MoBA-aligned) at 8K, batch 1, bf16, within a 4-week / 24-session lab window; the 125M runs are dropped to future work. | Lab calibration (T15): 2,100 tok/s measured, 2-4B tokens per run infeasible; 500M keeps each 30M run at ~16.7× params with slack for one lost session. Evaluation runs on the home GPU from USB checkpoints. | `16-work-log.md` 2026-12-05, `17-lab-runbook.md` §15 |
+| D-58 | **2026-12-05** — Run statistics are captured automatically: `train_log.csv` (step, loss, lr, tokens) is appended and flushed every step; resumed runs append without rewriting the header. Manual transcription of training numbers is forbidden (error risk). | Taste/process decision; implemented in `src/training/trainer.py`. | `17-lab-runbook.md` §15.3 |
+| D-59 | **2026-12-05** — The fused Triton kernels are the production attention path for uniform 512-token blocks (fp16/bf16, CUDA); the aligned arm waits for variable-block kernel support before its run starts. Ruler and dense runs are not blocked. | `16-work-log.md` 2026-12-02/05; aligned blocks are 410-614 tokens and would otherwise fall back to the per-token reference path. | `00-overview.md` §5 |
+
 ---
 
 ## 4. Pending decisions (not yet made)
