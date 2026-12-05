@@ -570,3 +570,12 @@
 - **Verdict:** batch 1 at 2,100 tok/s is the operating point. Kernel work stops here unless a later need appears (a key-centric no-atomic backward could add ~1.3-1.5x, but training time is now the constraint, not the kernel).
 - **Time math:** 1B tokens = 5.5 days continuous ≈ 20 lab sessions (6.5 h); 500M = ~10 sessions. The 2-4B-per-run plan is not feasible within lab time; a scope decision (tokens per run, which runs first) is required.
 - **Next:** scope decision → finalize real training configs (M3/M6) → start the first real 30M run.
+
+## 2026-12-05 — M6 scope locked (3 × 30M × 500M, 4-week window); ruler+dense configs ready; aligned arm has a kernel blocker
+
+- **Milestone:** M6 planning under the hard 4-week (24-session, 9-10 h/day) window.
+- **Decisions:** 4 weeks ≈ 24 sessions ≈ 1.6-1.8B tokens. Scope locked to **three 30M runs × 500M tokens** (dense / MoBA-ruler / MoBA-aligned), 8K, batch 1, bf16; 125M runs become future work. Run order ruler → aligned → dense. Eval at home from USB-checkpoints; checkpoint interval 1000 steps; no val on the lab.
+- **Done:** `configs/training/real_ruler_30m.yaml`, `real_dense_30m.yaml` (61,000 steps, warmup 1,200, cosine, LR 3e-4, bf16, doc_mask) + `real_smoke.yaml`; runbook section 15 (preflight → smoke → run → resume → record).
+- **Blocker found (aligned arm):** the fast paths (torch vectorized + Triton) assume uniform 512-token blocks. Sentence-aligned blocks are variable-length (410-614), so the model would fall back to the per-token reference path — ~100 tok/s, infeasible. The aligned arm needs: (a) the Triton kernels generalized to variable block bounds (masked subtiles, per-block lengths), (b) an aligned block former + packing that carries boundary offsets, (c) training-loop plumbing for `block_ranges`, (d) the eval suite (`scripts/evaluate.py` is still a skeleton).
+- **Also open:** the lab's packed train data may not exist yet — `data/manifest.md` says downloads "not yet performed"; runbook 15.1 makes the data check the first step. If missing, section 5 (download) + WP7 packing must run first.
+- **Next:** user runs the smoke + starts the ruler run (lab); I build the aligned-arm machinery (kernel generalization + packer + plumbing) and the eval script from home.

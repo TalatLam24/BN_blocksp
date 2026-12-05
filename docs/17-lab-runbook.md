@@ -600,3 +600,60 @@ Notes for round 4:
 Expected: the 8K run completes quickly with peak memory well under 12 GB.
 Exact tokens/sec decides whether the six-run plan can proceed at the planned
 2-4B tokens per run or needs a scope reduction.
+
+## 15. Real training runs (M6) — 3 × 30M arms, 500M tokens each **[READY: ruler + dense]**
+
+Final calibration: 2,100 tok/s at 8K, batch 1, bf16 (3.9 s/step, 3.7 GB).
+Each run is 61,000 steps ≈ 66 h ≈ 7 sessions of 9.5 h. Run order:
+**ruler → aligned → dense** (aligned config arrives later — its kernel work
+is in progress; dense is the expendable one if time runs short).
+
+### 15.1 First session — preflight, smoke, start run 1
+
+```powershell
+cd E:\Lam\BN_blocksp
+git pull
+.\.venv\Scripts\Activate.ps1
+
+# 1. Locate the packed training data (a manifest.json must exist)
+Get-ChildItem -Recurse -Filter manifest.json data | Select-Object FullName
+# If nothing is found: the datasets were never downloaded/packed on this PC.
+# Do section 5 first, then:
+#   .\.venv\Scripts\python.exe scripts\preprocess.py --stage pack --seq-len 8192 --tokenizer data\processed\tokenizer
+# Use the found directory as <DATA_DIR> below.
+
+# 2. Smoke run on real data (~2 min). Expect loss ~10.5 decreasing and
+#    ~4 s/step at 8K. If steps take 15+ s, the Triton fast path did not
+#    activate (missing triton-windows?) — stop and report before the real run.
+.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_smoke.yaml --cuda --data-dir <DATA_DIR>
+
+# 3. Start run 1 (MoBA-ruler). This IS the real run; checkpoints every 1000
+#    steps mean an interrupted session loses at most ~1 hour.
+.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_ruler_30m.yaml --cuda --data-dir <DATA_DIR> --run-dir experiments\runs\real_ruler_30m
+```
+
+### 15.2 Every later session — resume
+
+```powershell
+cd E:\Lam\BN_blocksp
+.\.venv\Scripts\Activate.ps1
+# Find the latest checkpoint:
+Get-ChildItem experiments\runs\real_ruler_30m\checkpoints\*.pt | Sort-Object LastWriteTime | Select-Object -Last 1
+# Resume (paste its full path into <CKPT>):
+.\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_ruler_30m.yaml --cuda --data-dir <DATA_DIR> --run-dir experiments\runs\real_ruler_30m --resume <CKPT>
+```
+
+### 15.3 Every session — record and keep
+
+1. Note the step count, loss, lr, and step time at start and end of the
+   session in `docs/16-work-log.md` (template in section 11.3).
+2. **Checkpoints are large (~300 MB each, ~22 GB per run) — never `git add`
+   them.** Only docs and small results go to GitHub.
+3. Copy the final checkpoint of each run (and a mid-training one) onto a USB
+   drive and bring it home — evaluation runs on the home PC, not the lab.
+
+### 15.4 Dense run (run 3)
+
+Same commands with `configs\training\real_dense_30m.yaml` and run dir
+`experiments\runs\real_dense_30m`. The aligned run gets its own config when
+its kernel work lands — watch the work log.
