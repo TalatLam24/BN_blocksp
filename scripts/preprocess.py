@@ -214,17 +214,20 @@ def _load_docs(args: argparse.Namespace) -> list[tuple[str, str]]:
 
     path = Path(args.input)
     if path.suffix == ".jsonl":
+        # Stream line by line — corpus files can be tens of GB and must never
+        # be read into memory whole.
         docs: list[tuple[str, str]] = []
-        for line in path.read_text(encoding="utf-8").split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-            obj = json.loads(line)
-            text = obj.get("text") or " ".join(obj.get("sentences", []))
-            doc_id = str(obj.get("doc_id", len(docs)))
-            docs.append((doc_id, text))
-            if args.limit_docs and len(docs) >= args.limit_docs:
-                break
+        with path.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                obj = json.loads(line)
+                text = obj.get("text") or " ".join(obj.get("sentences", []))
+                doc_id = str(obj.get("doc_id", len(docs)))
+                docs.append((doc_id, text))
+                if args.limit_docs and len(docs) >= args.limit_docs:
+                    break
         return docs
 
     return [(str(i), text) for i, text in enumerate(_iter_input_docs(args))]

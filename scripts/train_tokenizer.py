@@ -77,26 +77,32 @@ def _iter_texts(corpus: str | None, field: str, synthetic: bool, max_docs: int):
     if path.is_file():
         files = [path]
     else:
-        files = sorted(path.glob("*.txt"))[: max_docs]
+        files = sorted(list(path.glob("*.txt")) + list(path.glob("*.jsonl")))
+    if max_docs > 0:
+        files = files[: max_docs]
 
+    yielded = 0
     for fp in files:
-        if fp.suffix == ".jsonl":
-            # Use split("\n") instead of splitlines(): Bangla text can contain
-            # U+2028/U+2029 line separators, which splitlines() would split
-            # mid-JSON and corrupt a valid JSONL record.
-            for line in fp.read_text(encoding="utf-8").split("\n"):
+        # Stream line by line — corpus files can be tens of GB and must never
+        # be read into memory whole.
+        with fp.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                # Use split("\n") instead of splitlines(): Bangla text can contain
+                # U+2028/U+2029 line separators, which splitlines() would split
+                # mid-JSON and corrupt a valid JSONL record.
                 line = line.strip()
                 if not line:
                     continue
-                obj = json.loads(line)
-                text = _extract_text(obj, field)
+                if fp.suffix == ".jsonl":
+                    obj = json.loads(line)
+                    text = _extract_text(obj, field)
+                else:
+                    text = line
                 if text:
                     yield text
-        else:
-            for line in fp.read_text(encoding="utf-8").split("\n"):
-                line = line.strip()
-                if line:
-                    yield line
+                    yielded += 1
+                    if max_docs > 0 and yielded >= max_docs:
+                        return
 
 
 def main() -> None:
