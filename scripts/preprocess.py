@@ -54,28 +54,26 @@ def _iter_input_docs(args: argparse.Namespace):
         files = sorted(list(path.glob("*.txt")) + list(path.glob("*.jsonl")))
     count = 0
     for fp in files:
-        if fp.suffix == ".jsonl":
-            for line in fp.read_text(encoding="utf-8").split("\n"):
+        # Stream line by line — corpus files can be tens of GB and must never
+        # be read into memory whole.
+        with fp.open("r", encoding="utf-8") as fh:
+            for line in fh:
                 line = line.strip()
                 if not line:
                     continue
-                obj = json.loads(line)
-                text = obj.get("text")
-                if text is None:
-                    text = " ".join(v for v in obj.values() if isinstance(v, str))
-                if text and text.strip():
-                    yield text
-                    count += 1
-                    if args.limit_docs and count >= args.limit_docs:
-                        return
-        else:
-            for line in fp.read_text(encoding="utf-8").split("\n"):
-                line = line.strip()
-                if line:
-                    yield line
-                    count += 1
-                    if args.limit_docs and count >= args.limit_docs:
-                        return
+                if fp.suffix == ".jsonl":
+                    obj = json.loads(line)
+                    text = obj.get("text")
+                    if text is None:
+                        text = " ".join(v for v in obj.values() if isinstance(v, str))
+                    if not (text and text.strip()):
+                        continue
+                else:
+                    text = line
+                yield text
+                count += 1
+                if args.limit_docs and count >= args.limit_docs:
+                    return
 
 
 def _clean(args: argparse.Namespace) -> None:
@@ -148,17 +146,18 @@ def _audit(args: argparse.Namespace) -> None:
         source = args.input
         path = Path(args.input)
         if path.suffix == ".jsonl":
-            for line in path.read_text(encoding="utf-8").split("\n"):
-                line = line.strip()
-                if not line:
-                    continue
-                obj = json.loads(line)
-                if "sentences" in obj:
-                    doc_sentences.append([str(s) for s in obj["sentences"]])
-                elif obj.get("text"):
-                    doc_sentences.append(segment_sentences(obj["text"]))
-                if args.limit_docs and len(doc_sentences) >= args.limit_docs:
-                    break
+            with path.open("r", encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    obj = json.loads(line)
+                    if "sentences" in obj:
+                        doc_sentences.append([str(s) for s in obj["sentences"]])
+                    elif obj.get("text"):
+                        doc_sentences.append(segment_sentences(obj["text"]))
+                    if args.limit_docs and len(doc_sentences) >= args.limit_docs:
+                        break
         else:
             doc_sentences = [segment_sentences(t) for t in _iter_input_docs(args)]
 
