@@ -218,51 +218,30 @@ When in doubt, run `git status --short` before every commit and look at what is 
 
 ## 5. Downloading and packing the datasets on the lab PC **[READY — contingency if section 15.1 finds no data]**
 
-If section 15.1 finds no `manifest.json` under `data\`, run this full pipeline once.
-It takes roughly 4-8 hours wall-clock (downloads + CPU jobs) — start it early in
-the session and let each step finish before the next.
+If section 15.1 finds no `manifest.json` under `data\`, run this once. The
+download is one command; the whole remaining pipeline (clean → segment →
+dedup → split → pack train → pack val) is a **single resumable command**
+that skips stages whose output already exists — re-run it any time after an
+interruption. Total roughly 2-4 hours wall-clock; start early in the session.
 
 ```powershell
 cd E:\Lam\BN_blocksp
 .\.venv\Scripts\Activate.ps1
 $env:PYTHONUTF8='1'
 
-# 0. HF token for the gated VĀCASPATI dataset (set once per session)
-$env:HF_TOKEN='hf_...'   # paste your Hugging Face token
-
-# 1. Download the pinned Bangla pretraining subset (~2-3 GB). Run the dry-run
-#    first if you want to see sizes without downloading. When it finishes,
-#    check that data\raw\indiccorp_ben_beng\data.jsonl exists and is large.
-#    (IndicCorp is public — no HF token is needed for this subset.)
+# 1. Download the pinned Bangla pretraining subset (~16.5 GB as jsonl).
+#    IndicCorp is public — no HF token is needed for this subset.
 .\.venv\Scripts\python.exe scripts\download_data.py --subset bangla_pretrain
 .\.venv\Scripts\python.exe scripts\download_data.py --subset bangla_pretrain --download
 Get-Item data\raw\indiccorp_ben_beng\data.jsonl | Select-Object Length
 
-# 2. Clean the downloaded text into JSONL docs
-.\.venv\Scripts\python.exe scripts\preprocess.py --stage clean --input data\raw\indiccorp_ben_beng --output-dir data\processed\clean
-
-# 3. Segment sentences (needed later for the aligned arm) and dedup
-.\.venv\Scripts\python.exe scripts\preprocess.py --stage segment --input data\processed\clean\cleaned.jsonl --output-dir data\processed\segmented
-.\.venv\Scripts\python.exe scripts\preprocess.py --stage dedup --input data\processed\segmented\segmented.jsonl --output-dir data\processed\deduped
-
-# 4. Train/val/test split (1% val, 1% test)
-.\.venv\Scripts\python.exe scripts\preprocess.py --stage split --input data\processed\deduped\deduped.jsonl --output-dir data\processed\split
-
-# 5. Train the tokenizer on the clean corpus (only if data\processed\tokenizer
-#    does not already exist from M2)
-.\.venv\Scripts\python.exe scripts\train_tokenizer.py --corpus data\processed\clean --output-dir data\processed\tokenizer
-
-# 6. Pack the TRAIN split into 8K blocks (the folder found by the 15.1 auto-find)
-.\.venv\Scripts\python.exe scripts\preprocess.py --stage pack --input data\processed\split\train.jsonl --tokenizer-dir data\processed\tokenizer --seq-len 8192 --output-dir data\processed\packed\train
-
-# 7. Pack the VAL split too (used later for evaluation)
-.\.venv\Scripts\python.exe scripts\preprocess.py --stage pack --input data\processed\split\val.jsonl --tokenizer-dir data\processed\tokenizer --seq-len 8192 --output-dir data\processed\packed\val
+# 2. Run the full remaining pipeline (resumable; skip nothing by hand)
+.\.venv\Scripts\python.exe scripts\build_real_data.py
 ```
 
-After step 6, the packed train data is `data\processed\packed\train` (this is
-what the section 15.1 auto-find block locates). Steps 2-7 are CPU
-jobs and print a summary line each — check that none reports 0 documents.
-Record the download date/revision into `data/manifest.md` afterwards.
+If a stage fails, the script stops with a clear message — do not run later
+stages by hand; paste the error and wait for a fix. When it prints
+"ALL STAGES DONE", continue at section 15.1 (auto-find → smoke → real run).
 
 ---
 
