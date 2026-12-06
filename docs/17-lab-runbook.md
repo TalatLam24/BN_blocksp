@@ -230,13 +230,16 @@ $env:PYTHONUTF8='1'
 # 0. HF token for the gated VĀCASPATI dataset (set once per session)
 $env:HF_TOKEN='hf_...'   # paste your Hugging Face token
 
-# 1. Download the pinned Bangla pretraining subset (~3 GB). Run the dry-run
-#    first if you want to see sizes without downloading.
+# 1. Download the pinned Bangla pretraining subset (~2-3 GB). Run the dry-run
+#    first if you want to see sizes without downloading. When it finishes,
+#    check that data\raw\indiccorp_ben_beng\data.jsonl exists and is large.
+#    (IndicCorp is public — no HF token is needed for this subset.)
 .\.venv\Scripts\python.exe scripts\download_data.py --subset bangla_pretrain
 .\.venv\Scripts\python.exe scripts\download_data.py --subset bangla_pretrain --download
+Get-Item data\raw\indiccorp_ben_beng\data.jsonl | Select-Object Length
 
 # 2. Clean the downloaded text into JSONL docs
-.\.venv\Scripts\python.exe scripts\preprocess.py --stage clean --input data\raw\bangla_pretrain --output-dir data\processed\clean
+.\.venv\Scripts\python.exe scripts\preprocess.py --stage clean --input data\raw\indiccorp_ben_beng --output-dir data\processed\clean
 
 # 3. Segment sentences (needed later for the aligned arm) and dedup
 .\.venv\Scripts\python.exe scripts\preprocess.py --stage segment --input data\processed\clean\cleaned.jsonl --output-dir data\processed\segmented

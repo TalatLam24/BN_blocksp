@@ -48,16 +48,34 @@ def _iter_input_docs(args: argparse.Namespace):
         raise SystemExit("provide --input or --synthetic")
 
     path = Path(args.input)
-    files = [path] if path.is_file() else sorted(path.glob("*.txt"))
+    if path.is_file():
+        files = [path]
+    else:
+        files = sorted(list(path.glob("*.txt")) + list(path.glob("*.jsonl")))
     count = 0
     for fp in files:
-        for line in fp.read_text(encoding="utf-8").split("\n"):
-            line = line.strip()
-            if line:
-                yield line
-                count += 1
-                if args.limit_docs and count >= args.limit_docs:
-                    return
+        if fp.suffix == ".jsonl":
+            for line in fp.read_text(encoding="utf-8").split("\n"):
+                line = line.strip()
+                if not line:
+                    continue
+                obj = json.loads(line)
+                text = obj.get("text")
+                if text is None:
+                    text = " ".join(v for v in obj.values() if isinstance(v, str))
+                if text and text.strip():
+                    yield text
+                    count += 1
+                    if args.limit_docs and count >= args.limit_docs:
+                        return
+        else:
+            for line in fp.read_text(encoding="utf-8").split("\n"):
+                line = line.strip()
+                if line:
+                    yield line
+                    count += 1
+                    if args.limit_docs and count >= args.limit_docs:
+                        return
 
 
 def _clean(args: argparse.Namespace) -> None:
