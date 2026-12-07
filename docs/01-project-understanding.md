@@ -19,7 +19,7 @@ The thesis does **not** invent a new sparse-attention mechanism. It contributes:
 
 ## 2. What the models are (and are not)
 
-The models are **research prototypes at 30M and 125M parameters**. They are trained to do next-token prediction on Bangla text, then evaluated on language-model loss and long-context retrieval.
+The models are **research prototypes at 30M parameters** (125M was dropped to future work, D-57). They are trained to do next-token prediction on Bangla text, then evaluated on language-model loss and long-context retrieval.
 
 They are **not**:
 
@@ -59,15 +59,15 @@ This is the quantitative opening of Q1 and is recorded in `08-research-gaps.md` 
 | **MoBA-ruler** | Top-k block gate | Fixed cuts every 512 tokens | Mechanism baseline |
 | **MoBA-aligned** | Top-k block gate | Sentence-boundary greedy accumulation | Q1 treatment |
 
-Each arm is trained at **30M** and **125M** parameters → six main runs.
+Each arm is trained at **30M** parameters → three main runs (D-57: the 125M size was dropped for the 4-week lab window and becomes future work).
 
 The Q1 comparison is **ruler vs aligned** (both gated, same budget). The Claim-A comparison is **dense vs each sparse arm**.
 
 ## 6. Where things stand
 
-- **Planning only.** No implementation, no data download, no model training, no supervisor sign-off.
-- The topic, mechanism, Q1–Q3, the three arms, the 512/top-3/8K configuration, and the 30M/125M sizes are the current working plan.
-- The exact model architecture, hyperparameters, tokenizer settings, and split ratios are **still open** (see `10-open-questions.md` and `06-models-and-hyperparameters.md`).
+- **Implementation in progress (2026-12-07):** model, fused Triton attention (2,100 tok/s at 8K), data pipeline (1.11B packed Bangla tokens), and real-run configs are built and tested (86 tests); run 1 (MoBA-ruler) is training on the lab. Supervisor sign-off still pending.
+- The topic, mechanism, Q1–Q3, the three arms, the 512/top-3/8K configuration, and the 30M size are the current working plan (D-57, 2026-12-05).
+- The model architecture, hyperparameters, tokenizer, and split ratios are **frozen in `configs/training/real_*.yaml` and `data/processed/tokenizer/`** (2026-12-05); see `09-decisions-log.md` D-55/D-57 and `16-work-log.md`.
 
 ## 7. Evidence-label discipline
 

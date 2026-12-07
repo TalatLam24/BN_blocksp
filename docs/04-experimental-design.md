@@ -54,7 +54,7 @@ These come from `decision_log.md` and are not re-opened here:
 - Aligned-block rule: greedy sentence accumulation, target 512, range [410, 614], whole sentences atomic (D-08).
 - Matching by average block size and tokens attended; report distribution (D-09).
 - Block formation fixed, selection dynamic (D-10).
-- Model sizes 30M and 125M (D-16); 2–4B tokens each (D-17); six main runs (D-18).
+- Model sizes 30M and 125M (D-16); 2–4B tokens each (D-17); six main runs (D-18). **Superseded by D-57 (2026-12-05): three 30M runs × 500M tokens; 125M dropped to future work.**
 - Home PC for preprocessing/toy; lab RTX 3060 for main runs, 6–7 h/day (D-20).
 - IndicCorp v2 primary; VĀCASPATI complement (D-22, D-23).
 - RULER-Bn synthetic benchmark, 2K–64K, depth × length (D-30, D-31).
@@ -210,15 +210,15 @@ A comparison is valid only if the registry shows the same `dataset_manifest_hash
 
 | Role | Source | Access / license | Verified status | Used for training? | Used for evaluation? |
 |---|---|---|---|---|---|
-| Primary pretraining | `ai4bharat/IndicCorpV2`, subset `ben_Beng` | CC-0, public | ✅ ~29.6M rows (2026-11-07/21) | Yes (train split) | Yes (held-out val/test documents) |
-| Long-document complement | `Vacaspati/Vacaspati` | MIT, gated | ✅ ~4.67M rows, 337 MB; access pending | Yes, mixed at a ratio TBD (Q-16) | Yes, held-out long-doc pool |
+| Primary pretraining | `ai4bharat/IndicCorpV2`, subset `ben_Beng` | CC-0, public | ✅ downloaded + packed on the lab (2026-12-06): 1.11B tokens | Yes (train split) | Yes (held-out val/test documents) |
+| Long-document complement | `Vacaspati/Vacaspati` | MIT, gated | ✅ card verified; **not used in the 4-week window (D-57)** | Not yet (future work) | Yes, held-out long-doc pool |
 | Benchmark haystack | Bangla Wikipedia, Banglapedia, VĀCASPATI excerpts | source-specific; verify | ✅ sources exist; decontamination required | **No** | Yes, benchmark only |
 | Evaluation anchor | bnContextQA (`github.com/labiba02/bnContextQA`) | no license file found | ✅ repo checked; permission pending | **No** | Yes, ≤5.3K natural QA |
 | Short-context sanity | hishab public eval sets (`boolq_bn`, `commonsenseqa-bn`, `openbookqa-bn`, `piqa-bn`) | verify per set | ✅ public as recorded | **No** | Yes |
 | English control | SlimPajama-627B sample or `allenai/c4` English | SlimPajama unverified (HTTP 401 via tool); C4 license to verify | ❓ Q-14 | Possibly, for EN twins only | Yes, Q3 inputs |
 | English anchor texts | English Wikipedia | CC-BY-SA; verify | ✅ generally available | No | Yes, Q3 inputs |
 
-**No dataset is downloaded yet.** “Verified” means the card/repository was checked, not that the data is on disk.
+**IndicCorp is downloaded and packed (2026-12-06); the other rows are not yet on disk.** “Verified” means the card/repository was checked, not that the data is on disk.
 
 ### 3.2 Splits and roles
 
@@ -303,7 +303,7 @@ Language-model training packs documents into fixed-length sequences. The choice 
 
 ### 3.7 Token-budget arithmetic
 
-The budget is 2–4B tokens per model (D-17). The exact number is chosen after throughput calibration (Q-34 / M1) and must be identical across arms at a given size.
+The budget is **500M tokens per model** (D-57, superseding the earlier 2–4B/D-17 after measured throughput). The exact number is identical across arms.
 
 ```
 tokens_per_step = batch_sequences × context_length
@@ -334,14 +334,14 @@ If the corpus does not contain enough unique tokens after dedup, do not silently
 
 | Label | Target parameters | Tolerance | Exact count | Status |
 |---|---|---|---|---|
-| 30M | ~30,000,000 | TBD | TBD | OPEN |
-| 125M | ~125,000,000 | TBD | TBD | OPEN |
+| 30M | ~30,000,000 | TBD | **32,119,296** (as built) | **FROZEN** — `configs/training/real_*.yaml` |
+| 125M | ~125,000,000 | TBD | TBD | DROPPED — future work (D-57) |
 
 “Approximately” is not a specification. Before the first main run, the exact parameter count must be computed from the chosen configuration and recorded. The tolerance (for example, ±5%) is itself an open decision (Q-32).
 
 ### 4.2 Architecture slots
 
-Every row is `TBD` unless a decision log entry says otherwise. Fill this table once, freeze it, and hash it.
+Every row is `TBD` unless a decision log entry says otherwise. **The 30M row is now frozen (2026-12-05) in `configs/training/real_ruler_30m.yaml` / `real_dense_30m.yaml`**: Llama-style decoder, L=6, d_model=512, H=8 (d_head=64), MHA, d_ff=1024 GELU, RMSNorm pre-norm, no bias, tied embeddings, RoPE θ=10000, dropout 0.0, V=32,000 (frozen metaspace tokenizer, `<pad>/<bos>/<eos>/<unk>` = 0/1/2/3), bf16, gradient checkpointing on, fused Triton attention. The table below is the original worksheet; do not re-open frozen rows without a new decision entry.
 
 | Slot | Symbol | Candidate options | Decision | Notes |
 |---|---|---|---|---|
@@ -439,9 +439,9 @@ So a 125M model needs roughly **2.0 GB** for model + optimizer state before acti
 
 | Slot | Options | Decision | Notes |
 |---|---|---|---|
-| Library | HF `tokenizers`; SentencePiece; custom | TBD | Must save a frozen artifact and hash |
-| Algorithm | BPE / unigram | TBD | D-28 says BPE |
-| Vocabulary size | ~32K proposed | TBD | Affects embedding parameters and fertility |
+| Library | HF `tokenizers`; SentencePiece; custom | **FROZEN: HF `tokenizers`, metaspace** (2026-12-05) | artifact at `data/processed/tokenizer/` |
+| Algorithm | BPE / unigram | **BPE (metaspace)** | D-28 says BPE |
+| Vocabulary size | ~32K proposed | **32,000** | Affects embedding parameters and fertility |
 | Initial alphabet | bytes / characters / graphemes | TBD | Grapheme initialization is the BengaliBPE recommendation; implementation cost |
 | Normalization | NFC | **FIXED** for Bangla text (D-27) | Must match preprocessing |
 | Byte fallback | yes / no | TBD | Affects UNK behavior |
@@ -1000,19 +1000,19 @@ Do not use the numbers below as measurements. They are planning arithmetic.
 
 ### 9.3 Six-run worksheet
 
-Fill the `measured tok/s` column after M1. The `estimated GPU-hours` column uses the formula and a placeholder effective throughput.
+Measured values fill the table above; the older placeholder version of this worksheet is superseded (see `14-compute-and-hardware.md`).
 
-| Run | Params | Tokens | FLOPs (6ND) | Measured tok/s | Estimated GPU-hours at 5 TFLOPS effective | Lab-days at 6.5 h/day | Status |
+| Run | Params | Tokens | FLOPs (6ND) | Measured tok/s | Estimated GPU-hours (measured) | Lab-days at 9.5 h/day | Status |
 |---|---|---|---|---|---|---|---|
-| dense-30m | 30M | 2–4B | 3.6–7.2×10^17 | TBD | 20–40 | 3–6 | NOT STARTED |
-| ruler-30m | 30M | 2–4B | ≤3.6–7.2×10^17 | TBD | 20–40 (upper bound) | 3–6 | NOT STARTED |
-| align-30m | 30M | 2–4B | ≤3.6–7.2×10^17 | TBD | 20–40 (upper bound) | 3–6 | NOT STARTED |
-| dense-125m | 125M | 2–4B | 1.5–3.0×10^18 | TBD | 83–166 | 13–26 | NOT STARTED |
-| ruler-125m | 125M | 2–4B | ≤1.5–3.0×10^18 | TBD | 83–166 (upper bound) | 13–26 | NOT STARTED |
-| align-125m | 125M | 2–4B | ≤1.5–3.0×10^18 | TBD | 83–166 (upper bound) | 13–26 | NOT STARTED |
-| **Total** | — | — | — | — | **~310–620** | **~48–95** | — |
+| dense-30m | 30M | **500M** (D-57) | 9.6×10^16 | **2,100** | **66** | **7 sessions** | CONFIG READY |
+| ruler-30m | 30M | **500M** (D-57) | ≤9.6×10^16 | **2,100** | **66** | **7 sessions** | **TRAINING (started 2026-12-06)** |
+| align-30m | 30M | **500M** (D-57) | ≤9.6×10^16 | TBD | TBD | TBD | BLOCKED: variable-block kernel (D-59) |
+| ~~dense-125m~~ | — | — | — | — | — | — | **DROPPED — future work (D-57)** |
+| ~~ruler-125m~~ | — | — | — | — | — | — | **DROPPED — future work (D-57)** |
+| ~~align-125m~~ | — | — | — | — | — | — | **DROPPED — future work (D-57)** |
+| **Total** | — | **1.5B** | — | — | **~198 + smoke** | **~22 sessions** | fits the 24-session window |
 
-At the lower end (2B tokens, 5 TFLOPS effective, 6.5 h/day), the six runs need roughly **7 weeks** of lab access. At the upper end (4B tokens, 5 TFLOPS effective), they need roughly **14 weeks**. Lower effective throughput pushes the upper end beyond 15 weeks. The core plan's “2–6 weeks” estimate is therefore **optimistic unless measured throughput is high**. This is the most important number to calibrate in M1.
+Measured throughput is 2,100 tok/s at 8K (batch 1, bf16, fused Triton kernels; see `14-compute-and-hardware.md`). The original six-run × 2–4B worksheet (below, kept for the record) needed 240+ sessions and was never feasible; the old “2–6 weeks” estimate is superseded.
 
 **Dense runs are the cost driver.** Sparse runs should be cheaper, but the table uses the dense upper bound until measured. Do not plan the schedule on the assumption that sparse training is free.
 
@@ -1025,16 +1025,14 @@ checkpoint bytes ≈ N × (2 weights + 4 master + 4 m + 4 v) + optimizer/schedul
                  ≈ N × 14–16 bytes
 ```
 
-- 30M: ~0.5 GB per checkpoint.
-- 125M: ~2 GB per checkpoint.
+- 30M: ~0.36 GB per checkpoint (measured; 61 per run ≈ 22 GB).
 
-With 10 checkpoints per run and two retained copies:
+With 61 checkpoints per run (every 1,000 steps):
 
-- 30M: ~10 GB per run × 3 arms = ~30 GB.
-- 125M: ~40 GB per run × 3 arms = ~120 GB.
-- Plus tokenized data, logs, evaluation outputs, and benchmark artifacts.
+- 30M: ~22 GB per run × 3 runs = ~66 GB.
+- Plus tokenized data (~5 GB), logs, evaluation outputs, and benchmark artifacts.
 
-A storage budget of **200–300 GB** is a reasonable planning placeholder; the actual requirement must be computed and confirmed with the lab. Lack of storage can silently kill a long run.
+Fits the lab's ~196 GB free space (see `14-compute-and-hardware.md`); delete intermediate checkpoints after a run if space gets tight.
 
 ### 9.5 Feasibility decision rule
 
@@ -1042,7 +1040,7 @@ After M1 calibration, compare measured GPU-hours to available lab hours. If the 
 
 1. Reduce the token budget uniformly to the lower bound (2B), not per-arm.
 2. If still infeasible, run the full matrix at 30M and only the dense/one-sparse comparison at 125M.
-3. If still infeasible, drop the 125M scale and state the limitation clearly.
+3. If still infeasible, drop the 125M scale and state the limitation clearly. **← This option was taken (D-57, 2026-12-05): three 30M runs × 500M tokens.**
 4. Do not reduce tokens for one arm only; that destroys the comparison.
 
 Any reduction is a recorded decision, not an improvised schedule change.

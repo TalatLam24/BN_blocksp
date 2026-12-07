@@ -670,9 +670,10 @@ else { Write-Host "using data dir: $DATA" }
 # If the message says NO packed data: the datasets were never downloaded/packed
 # on this PC. Do section 5 (download + pipeline), then re-run this block.
 
-# 2. Smoke run on real data (~2 min). Expect loss ~10.5 decreasing and
-#    ~4 s/step at 8K. If steps take 15+ s, the Triton fast path did not
-#    activate (missing triton-windows?) — stop and report before the real run.
+# 2. Smoke run on real data (~2 min). Expect loss ~9-10.5 and decreasing
+#    (measured 2026-12-06: 10.24 -> 9.64, 4.00 s/step), and ~4 s/step at 8K.
+#    If steps take 15+ s, the Triton fast path did not activate — stop and
+#    report before the real run.
 .\.venv\Scripts\python.exe scripts\train.py --config configs\training\real_smoke.yaml --cuda --data-dir "$DATA"
 
 # 3. Start run 1 (MoBA-ruler). This IS the real run; checkpoints every 1000

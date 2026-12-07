@@ -82,7 +82,7 @@ The core matrix is:
 | **MoBA-ruler** | Top-k block gate | Fixed cuts every 512 tokens | Mechanism baseline |
 | **MoBA-aligned** | Top-k block gate | Sentence-boundary greedy accumulation | Q1 treatment |
 
-Each arm is trained at two sizes: **30M** and **125M** parameters. That gives six main runs.
+Each arm is trained at **30M** parameters (D-57: the 125M size was dropped for the 4-week lab window and becomes future work). That gives three main runs at 500M tokens each.
 
 ### 3.2 Why these arms
 

@@ -579,3 +579,16 @@
 - **Blocker found (aligned arm):** the fast paths (torch vectorized + Triton) assume uniform 512-token blocks. Sentence-aligned blocks are variable-length (410-614), so the model would fall back to the per-token reference path — ~100 tok/s, infeasible. The aligned arm needs: (a) the Triton kernels generalized to variable block bounds (masked subtiles, per-block lengths), (b) an aligned block former + packing that carries boundary offsets, (c) training-loop plumbing for `block_ranges`, (d) the eval suite (`scripts/evaluate.py` is still a skeleton).
 - **Also open:** the lab's packed train data may not exist yet — `data/manifest.md` says downloads "not yet performed"; runbook 15.1 makes the data check the first step. If missing, section 5 (download) + WP7 packing must run first.
 - **Next:** user runs the smoke + starts the ruler run (lab); I build the aligned-arm machinery (kernel generalization + packer + plumbing) and the eval script from home.
+
+## 2026-12-06/07 — Real data pipeline built on the lab; smoke passed; run 1 (ruler) started
+
+- **Milestone:** M6 data + first real run.
+- **Done (lab, user-run):**
+  - Downloaded IndicCorp v2 `ben_Beng` (16.5 GB jsonl, public, no token needed).
+  - Pipeline via new `scripts/build_real_data.py` (resumable orchestrator, replaces the error-prone manual step list):
+    - clean: 20,438,234 docs kept (64,162 dropped); segment: 74,389,163 sentences; dedup: 19,320,797 kept (1,117,437 exact dupes); split: train 18,934,226 / val 193,216 / test 193,355.
+    - **pack train: 135,851 blocks = 1,112,891,392 tokens** at 8K (val 11.4M tokens). Each 500M-token run sees < half the corpus — no repetition.
+  - Smoke on real data: **PASS** — 4.00 s/step (Triton active), loss 10.24 → 9.64 over 20 steps.
+  - **Run 1 (MoBA-ruler) started**, reached step ≥3,000 before the department PC shut it down; resumed cleanly the next day.
+- **Problems fixed along the way:** (1) clean stage's txt-only glob would have produced an empty corpus — jsonl support added; (2) loaders read whole 16.5 GB files into RAM (MemoryError on the lab) — all three paths now stream line-by-line; (3) `train_log.csv` locked by another program killed a resumed run with PermissionError — log writes now retry and warn without stopping training.
+- **Next:** user continues the ruler run (resume block each session); I build the aligned-arm kernel + block former + eval suite from home.
