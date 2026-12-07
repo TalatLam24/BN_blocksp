@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import random
+import time
 from pathlib import Path
 
 import numpy as np
@@ -96,6 +97,20 @@ class Trainer:
         self.last_val_loss = None
         self.log_path = self.run_dir / "train_log.csv"
 
+    def _write_log(self, line: str) -> None:
+        """Append one line to train_log.csv; never let a locked file kill training."""
+        for _ in range(3):
+            try:
+                with self.log_path.open("a", encoding="utf-8") as f:
+                    f.write(line)
+                return
+            except PermissionError:
+                time.sleep(1.0)
+        tqdm.write(
+            f"WARNING: could not write {self.log_path} — is it open in another "
+            f"program? Training continues without this log line."
+        )
+
     def _lr_lambda(self, step: int) -> float:
         c = self.config
         if c.warmup_steps > 0 and step < c.warmup_steps:
@@ -129,15 +144,19 @@ class Trainer:
         # append to the same file.
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         if start_step == 0:
-            self.log_path.write_text("step,loss,lr,tokens\n", encoding="utf-8")
+            try:
+                self.log_path.write_text("step,loss,lr,tokens\n", encoding="utf-8")
+            except PermissionError:
+                tqdm.write(f"WARNING: could not create {self.log_path} header")
 
         accum = max(1, self.config.grad_accum_steps)
         for s in pbar:
             loss = self._train_step(data, s)
             self.step = s + 1
             self.tokens_seen += accum * self.config.batch_size * self.config.seq_len
-            with self.log_path.open("a", encoding="utf-8") as f:
-                f.write(f"{self.step},{loss:.6f},{self.scheduler.get_last_lr()[0]:.6e},{self.tokens_seen}\n")
+            self._write_log(
+                f"{self.step},{loss:.6f},{self.scheduler.get_last_lr()[0]:.6e},{self.tokens_seen}\n"
+            )
             self.last_loss = loss
             lr = self.scheduler.get_last_lr()[0]
 
